@@ -111,4 +111,54 @@ CASES = [
             wd, "import wordcount; print(wordcount.count_words('The the THE cat') == {'the': 3, 'cat': 1})"
         ).strip() == "True",
     },
+    {
+        "name": "class_stack",
+        "prompt": ("Create stack.py with a class Stack supporting push(x), pop() (remove and return "
+                   "the top), peek() (return the top without removing) and is_empty()."),
+        "check": lambda wd: run_snippet(
+            wd, "import stack; s=stack.Stack(); s.push(1); s.push(2); "
+                "print(s.peek(), s.pop(), s.pop(), s.is_empty())"
+        ).strip() == "2 2 1 True",
+    },
+    {
+        "name": "gcd",
+        "prompt": "Create gcd.py with a function gcd(a, b) returning the greatest common divisor.",
+        "check": lambda wd: run_snippet(
+            wd, "import gcd; print(gcd.gcd(48, 36), gcd.gcd(17, 5))").strip() == "12 1",
+    },
+    {
+        "name": "deep_merge",
+        "prompt": ("Create merge.py with deep_merge(a, b) that returns a deep merge of two dicts: "
+                   "values from b win, and nested dicts are merged recursively, not replaced."),
+        "check": lambda wd: run_snippet(
+            wd, "import merge; print(merge.deep_merge({'x':1,'y':{'a':1}}, {'y':{'b':2},'z':3}) "
+                "== {'x':1,'y':{'a':1,'b':2},'z':3})").strip() == "True",
+    },
+    {
+        "name": "csv_sum",
+        "files": {"data.csv": "name,amount\nfoo,10\nbar,20\nbaz,30\n"},
+        "prompt": ("data.csv has a header row then rows of name,amount. Create sum_amounts.py that "
+                   "reads data.csv and prints the total of the amount column (it should print 60)."),
+        "check": lambda wd: run_python(wd, "sum_amounts.py").strip().endswith("60"),
+    },
+    {
+        "name": "palindrome",
+        "prompt": ("Create palindrome.py with is_palindrome(s) that ignores case and spaces, so "
+                   "is_palindrome('A man a plan a canal Panama') is True and is_palindrome('hello') is False."),
+        "check": lambda wd: run_snippet(
+            wd, "import palindrome; print(palindrome.is_palindrome('A man a plan a canal Panama'), "
+                "palindrome.is_palindrome('hello'))").strip() == "True False",
+    },
+    {
+        "name": "unique_sorted",
+        "prompt": "Create uniq.py with unique_sorted(items) returning a sorted list of the unique values.",
+        "check": lambda wd: run_snippet(
+            wd, "import uniq; print(uniq.unique_sorted([3,1,2,3,1]))").strip() == "[1, 2, 3]",
+    },
+    {
+        "name": "flatten",
+        "prompt": "Create flatten.py with flatten(nested) that flattens a list of lists one level deep.",
+        "check": lambda wd: run_snippet(
+            wd, "import flatten; print(flatten.flatten([[1,2],[3],[4,5]]))").strip() == "[1, 2, 3, 4, 5]",
+    },
 ]
