@@ -134,15 +134,22 @@ out-of-folder prompt → allow rules / auto → otherwise ask.
 | `MEMORY.md` | CLAUDE.md files at user, project and folder level |
 | Summary of old turns + trimmed tool outputs (`context.py`) | Auto-compaction + `/compact` |
 | `skills/*/SKILL.md` + `use_skill` tool | Skills, plus bundled scripts and plugins |
-| Streaming, sessions, sub-agents (`delegate`), MCP client | Prompt caching, real parallel sub-agents, background tasks, checkpoints |
+| Streaming, sessions, parallel sub-agents (`delegate`/`delegate_parallel`), MCP client | Prompt caching, managed sub-agent orchestration, background tasks, checkpoints |
 
 ## Sub-agents
 
 For a big task with independent parts, the agent can hand one part to a fresh
 sub-agent with the `delegate` tool. The sub-agent gets its own clean context and
 the same tools, does the subtask, and returns just the result — so the main
-conversation stays focused. Nesting is depth-limited so agents can't recurse
-forever. (Claude Code's Task tool is the same idea, with real parallelism.)
+conversation stays focused. `delegate_parallel` runs several at once (one thread
+each; they overlap because each mostly waits on the model). Nesting depth is
+tracked per thread and capped, so agents can't recurse forever.
+
+Note: running sub-agents in parallel fires several model requests at the same
+time, so on a rate-limited free tier the provider may throttle them and the
+backoff can cancel out the speedup. Parallelism pays off most on a provider that
+allows concurrency and for longer subtasks. (Claude Code's Task tool is the same
+idea, with managed parallelism.)
 
 ## MCP servers
 
@@ -227,7 +234,8 @@ sandbox) is theirs; these are the additions I made on top:
   completes work, so quality is a number you can track (`python -m evals.run`).
 - **Optional Docker sandbox** — `SANDBOX=docker` runs each command in an isolated,
   network-less container instead of a bare subprocess.
-- **Sub-agents** — a `delegate` tool that runs a focused subtask in its own context.
+- **Sub-agents** — `delegate` runs a focused subtask in its own context, and
+  `delegate_parallel` runs several at once in threads.
 - **MCP client** — connect to Model Context Protocol servers and use their tools.
 
 See the full history: `git log` (commits are grouped by feature).

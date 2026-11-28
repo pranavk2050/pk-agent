@@ -15,6 +15,7 @@ import json
 import os
 import platform
 import sys
+import threading
 
 import config
 import context
@@ -29,8 +30,12 @@ import tools
 
 MAX_STEPS = 25  # a safety net so a confused model can't loop forever
 MAX_SUBAGENT_DEPTH = 2  # how deeply sub-agents may nest, so they can't recurse forever
-SUBAGENT_DEPTH = 0
+_SUBAGENT = threading.local()  # per-thread nesting depth: parallel sub-agents don't share it
 SESSION_ID = None  # the file this conversation is saved to; set in main()
+
+
+def _subagent_depth():
+    return getattr(_SUBAGENT, "depth", 0)
 
 # ---- Colors & banner: a little branding and nicer terminal output. ----
 USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
@@ -169,11 +174,12 @@ user anything, so make reasonable choices and finish on your own."""
 
 def run_subagent(task):
     """Run a focused subtask in its own fresh context and return the result. Runs
-    quietly (no streaming) and is depth-limited so agents can't spawn forever."""
-    global SUBAGENT_DEPTH
-    if SUBAGENT_DEPTH >= MAX_SUBAGENT_DEPTH:
+    quietly (no streaming) and is depth-limited (per thread) so agents can't spawn
+    forever, which also makes it safe to run several at once."""
+    depth = _subagent_depth()
+    if depth >= MAX_SUBAGENT_DEPTH:
         return "ERROR: sub-agents are already nested as deep as allowed"
-    SUBAGENT_DEPTH += 1
+    _SUBAGENT.depth = depth + 1
     print(color(f"  -> sub-agent started: {task[:60]}", DIM))
     messages = [
         {"role": "system", "content": SUBAGENT_PROMPT.format(workdir=config.WORKDIR, os=platform.system())},
@@ -192,13 +198,49 @@ def run_subagent(task):
                 messages.append({"role": "tool", "tool_call_id": call["id"], "content": str(result)})
         return "(sub-agent hit the step limit)"
     finally:
-        SUBAGENT_DEPTH -= 1
+        _SUBAGENT.depth = depth
+
+
+def delegate_parallel(tasks):
+    """Run several independent subtasks at the same time, each in its own sub-agent
+    thread, and return all their results together. Threads work well here because
+    each sub-agent spends its time waiting on the model (I/O), not on the CPU."""
+    if not isinstance(tasks, list) or not tasks:
+        return "ERROR: pass a non-empty list of task strings"
+    parent_depth = _subagent_depth()
+    if parent_depth >= MAX_SUBAGENT_DEPTH:
+        return "ERROR: sub-agents are already nested as deep as allowed"
+
+    results = [None] * len(tasks)
+
+    def worker(index, task):
+        _SUBAGENT.depth = parent_depth  # this thread starts where the parent is
+        results[index] = run_subagent(str(task))
+
+    print(color(f"  -> running {len(tasks)} sub-agents in parallel", DIM))
+    threads = [threading.Thread(target=worker, args=(i, t)) for i, t in enumerate(tasks)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return "\n\n".join(f"[task {i + 1}] {result}" for i, result in enumerate(results))
 
 
 tools.TOOLS["delegate"] = (
     run_subagent,
     "Hand a focused, self-contained subtask to a fresh sub-agent with its own context; returns its result.",
     {"task": "A clear, self-contained description of the subtask to perform"})
+tools.TOOLS["delegate_parallel"] = (
+    delegate_parallel,
+    "Run several INDEPENDENT subtasks at once, each in its own sub-agent, and get all results back. "
+    "Use when the parts don't depend on each other; otherwise use delegate one at a time.",
+    {"tasks": "The independent subtasks to run in parallel"})
+tools.RAW_SCHEMAS["delegate_parallel"] = {
+    "type": "object",
+    "properties": {"tasks": {"type": "array", "items": {"type": "string"},
+                             "description": "The independent subtasks to run in parallel"}},
+    "required": ["tasks"],
+}
 
 
 def ask(messages, task):
