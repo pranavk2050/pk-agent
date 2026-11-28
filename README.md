@@ -113,6 +113,31 @@ out-of-folder prompt → allow rules / auto → otherwise ask.
 | `skills/*/SKILL.md` + `use_skill` tool | Skills, plus bundled scripts and plugins |
 | One agent, streaming replies, save/resume sessions | Sub-agents, MCP servers, prompt caching, background tasks, checkpoints |
 
+## What I changed from the original
+
+pk-agent is a fork of the [mini-claude](https://github.com/Srikanthdongalajsr/mini-claude)
+teaching project. The core architecture (the agent loop, the gateway, the
+sandbox) is theirs; these are the additions I made on top:
+
+- **Runs as a bare command** — `pk-agent.cmd` launcher, so you type `pk-agent`
+  from any folder instead of `python agent.py`.
+- **Two more tools** — `find_files` (locate files by glob) and `search_text`
+  (grep file contents by regex, skips binary files); both are read-only and never
+  prompt.
+- **Streaming replies** — `gateway.chat()` takes an `on_token` callback and
+  parses the server-sent-events stream (`read_stream`), so answers type out live
+  and tool calls are reassembled from their streamed fragments.
+- **Save / resume sessions** — `session.py` auto-saves every conversation;
+  `pk-agent --continue` / `--resume <id>` and the `/sessions`, `/resume` commands
+  pick one back up.
+- **Granular permission rules** — allow/deny rules in `settings.json`, an
+  "always" answer at the prompt that remembers your choice, and `/rules`,
+  `/allow`, `/deny` to manage them in-chat.
+- **UX & robustness** — ANSI colors, UTF-8 output (so non-ASCII replies don't
+  crash on Windows), a `/reset` command, and branding throughout.
+
+See the full history: `git log` (commits are grouped by feature).
+
 ## Notes
 
 - Use a model that supports **tool calling**. The cloud defaults (gpt-oss) and
