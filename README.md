@@ -343,6 +343,8 @@ sandbox) is theirs; these are the additions I made on top:
 - **Document writing** — `write_document` creates PDF / Word / Excel / PowerPoint files.
 - **Claude-Code-style UX** — background commands (`run_background`), `/rewind` to undo
   the last task, a todo list (`/todos`), and custom slash commands from `commands/*.md`.
+- **Pinned input box** — a framed prompt kept at the bottom via `prompt_toolkit`
+  (`pip install prompt_toolkit`); falls back to a plain prompt without it.
 - **Sub-agents** — `delegate` runs a focused subtask in its own context, and
   `delegate_parallel` runs several at once in threads.
 - **MCP client** — connect to Model Context Protocol servers and use their tools.

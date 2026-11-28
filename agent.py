@@ -35,6 +35,7 @@ import session
 import skills
 import telemetry
 import tools
+import ui_input
 import vision
 
 MAX_STEPS = 25  # a safety net so a confused model can't loop forever
@@ -492,7 +493,7 @@ def main():
     print(color("Type a task, or /help for commands. 'exit' quits.", DIM))
     while True:
         try:
-            text = input(color("\n> ", PROMPT)).strip()
+            text = ui_input.read(color("\n> ", PROMPT)).strip()
         except (EOFError, KeyboardInterrupt):
             break
         if text in ("exit", "quit"):
