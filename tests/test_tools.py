@@ -78,6 +78,28 @@ class ToolsTest(unittest.TestCase):
         finally:
             del os.environ["PKTEST_API_KEY"]
 
+    def test_sandbox_docker_dispatches_to_container(self):
+        saved = config.SANDBOX
+        saved_fn = tools.run_in_docker
+        seen = {}
+        config.SANDBOX = "docker"
+        tools.run_in_docker = lambda cmd: seen.setdefault("cmd", cmd) or "exit code 0\nok"
+        try:
+            tools.run_command("echo hi")
+            self.assertEqual(seen["cmd"], "echo hi")
+        finally:
+            config.SANDBOX = saved
+            tools.run_in_docker = saved_fn
+
+    def test_run_in_docker_reports_missing_docker(self):
+        saved_run = tools.subprocess.run
+        tools.subprocess.run = lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError())
+        try:
+            message = tools.run_in_docker("echo hi")
+            self.assertIn("docker", message.lower())
+        finally:
+            tools.subprocess.run = saved_run
+
     def test_schemas_cover_every_tool(self):
         names = {t["function"]["name"] for t in tools.schemas()}
         for expected in ("read_file", "write_file", "edit_file", "list_files",

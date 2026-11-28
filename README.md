@@ -83,6 +83,22 @@ Conversations are saved automatically. Pick the last one back up with
 The reading tools (`read_file`, `list_files`, `find_files`, `search_text`) are
 always allowed — they run even in read-only mode and never ask for approval.
 
+## Sandbox
+
+By default shell commands run locally (`SANDBOX=local`) — fast, but only as
+isolated as the path jail (an absolute path in a command can still reach the
+host). For real isolation, set `SANDBOX=docker`: each command runs in a
+throwaway container with **no network**, capped memory/CPU, none of your
+environment (so no secrets leak in), and only the workspace mounted.
+
+```bash
+# needs Docker Desktop installed and running
+SANDBOX=docker python agent.py
+```
+
+First run pulls `python:3.12-slim` (override with `SANDBOX_IMAGE`). If Docker
+isn't available, pk-agent tells you instead of silently running unsandboxed.
+
 ## Permission rules
 
 Instead of answering `y` to the same call over and over, give pk-agent standing
@@ -105,7 +121,7 @@ out-of-folder prompt → allow rules / auto → otherwise ask.
 
 | pk-agent | Claude Code |
 |---|---|
-| Path jail + no secrets in env | OS-level sandbox (filesystem + network isolation) |
+| Path jail + no secrets in env, optional Docker isolation (`SANDBOX=docker`) | OS-level sandbox always on (filesystem + network isolation) |
 | `ask / auto / read-only` + allow/deny rules in settings.json | The same idea, plus per-directory settings and managed org policy |
 | Python-function hooks | Shell-command hooks in settings.json (PreToolUse, PostToolUse, Stop…) |
 | `MEMORY.md` | CLAUDE.md files at user, project and folder level |
@@ -174,6 +190,8 @@ sandbox) is theirs; these are the additions I made on top:
   (sandbox jail, permission rules) and every feature above.
 - **An eval harness** — graded tasks that measure whether the agent actually
   completes work, so quality is a number you can track (`python -m evals.run`).
+- **Optional Docker sandbox** — `SANDBOX=docker` runs each command in an isolated,
+  network-less container instead of a bare subprocess.
 
 See the full history: `git log` (commits are grouped by feature).
 

@@ -28,6 +28,10 @@ PROVIDER = os.environ.get("PROVIDER", "groq")  # groq | openrouter | nvidia | ol
 MODEL = os.environ.get("MODEL")                # empty = the provider's default
 MODE = os.environ.get("MODE", "ask")           # ask | auto | read-only
 
+# Where shell commands run: "local" runs them with subprocess (fast, not isolated);
+# "docker" runs each one in a throwaway container with no network (real isolation).
+SANDBOX = os.environ.get("SANDBOX", "local")   # local | docker
+
 # Context: once the conversation is bigger than CONTEXT_TOKENS, everything except
 # the last KEEP_TURNS turns is squeezed into a summary. (A turn = one task you
 # typed, plus everything the agent did for it.)

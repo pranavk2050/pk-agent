@@ -16,6 +16,7 @@ import subprocess
 import config
 
 MAX_OUTPUT = 10_000  # characters; a huge output would flood the model's context
+DOCKER_IMAGE = os.environ.get("SANDBOX_IMAGE", "python:3.12-slim")  # used when SANDBOX=docker
 
 # Paths outside WORKDIR that the user has said yes to (see guardrails.py).
 APPROVED = set()
@@ -122,11 +123,40 @@ def search_text(pattern, path="."):
 
 # running commands
 def run_command(command):
+    """Run a shell command. SANDBOX=docker isolates it in a throwaway container;
+    otherwise it runs locally (fast, but only as isolated as the path jail)."""
+    if config.SANDBOX == "docker":
+        return run_in_docker(command)
+    return run_local(command)
+
+
+def run_local(command):
     result = subprocess.run(
         command, shell=True, cwd=config.WORKDIR, timeout=60,
         capture_output=True, text=True, errors="replace",
         env=environment_without_secrets(),
     )
+    output = (result.stdout + result.stderr).strip()
+    return f"exit code {result.returncode}\n{output[-MAX_OUTPUT:]}"
+
+
+def run_in_docker(command):
+    """Run the command in a one-shot container: no network, capped memory/CPU, and
+    only the workspace mounted. The container has none of our env, so no secrets
+    leak in, and nothing it does can touch the host outside the workspace."""
+    try:
+        result = subprocess.run(
+            ["docker", "run", "--rm", "--network", "none",
+             "--memory", "512m", "--cpus", "1", "--pids-limit", "256",
+             "-v", f"{config.WORKDIR}:/workspace", "-w", "/workspace",
+             DOCKER_IMAGE, "sh", "-c", command],
+            capture_output=True, text=True, timeout=120, errors="replace",
+        )
+    except FileNotFoundError:
+        return ("ERROR: SANDBOX=docker but docker isn't installed or on PATH. "
+                "Install Docker Desktop and start it, or set SANDBOX=local.")
+    except subprocess.TimeoutExpired:
+        return "ERROR: the sandboxed command timed out (120s)."
     output = (result.stdout + result.stderr).strip()
     return f"exit code {result.returncode}\n{output[-MAX_OUTPUT:]}"
 
