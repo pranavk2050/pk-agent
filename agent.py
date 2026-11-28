@@ -11,16 +11,20 @@ Run it:   python agent.py                  (chat)
 pk-agent · by Pranav Kulkarni.
 """
 
+import copy
 import json
 import os
 import platform
 import sys
 import threading
 
+import background
+import commands
 import config
 import context
 import docwrite
 import documents
+import todos
 import gateway
 import guardrails
 import hooks
@@ -42,6 +46,23 @@ SESSION_ID = None  # the file this conversation is saved to; set in main()
 
 def _subagent_depth():
     return getattr(_SUBAGENT, "depth", 0)
+
+
+CHECKPOINTS = []  # conversation snapshots for /rewind (most recent last)
+
+
+def checkpoint(messages):
+    """Snapshot the conversation so /rewind can undo the next task."""
+    CHECKPOINTS.append(copy.deepcopy(messages))
+    del CHECKPOINTS[:-20]  # keep only the last 20
+
+
+def rewind(messages):
+    """Restore the most recent snapshot. Rewinds the conversation, not files on disk."""
+    if not CHECKPOINTS:
+        return False
+    messages[:] = CHECKPOINTS.pop()
+    return True
 
 # ---- Colors & banner: a little branding and nicer terminal output. ----
 USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
@@ -125,6 +146,18 @@ tools.TOOLS["write_document"] = (docwrite.create,
                                  "or .pptx (slides split by a blank line, first line is the title) file.",
                                  {"path": "File path to create, relative to the project",
                                   "content": "The content, in the format for the file type"})
+tools.TOOLS["run_background"] = (background.start,
+                                 "Start a long-running command (dev server, build, watch) in the "
+                                 "background with no timeout; returns a job id to check later.",
+                                 {"command": "The shell command to run in the background"})
+tools.TOOLS["check_job"] = (background.check, "Check a background job's status and latest output.",
+                            {"job_id": "The job id returned by run_background"})
+tools.TOOLS["stop_job"] = (background.stop, "Stop a background job.",
+                           {"job_id": "The job id returned by run_background"})
+tools.TOOLS["add_todo"] = (todos.add, "Add a task to the todo list to track multi-step work.",
+                           {"task": "The task to add"})
+tools.TOOLS["complete_todo"] = (todos.complete, "Mark a todo done (matched by text).",
+                                {"task": "Text of the todo to complete"})
 
 
 def system_prompt():
@@ -271,18 +304,19 @@ tools.RAW_SCHEMAS["delegate_parallel"] = {
 
 def ask(messages, task):
     """Run one task. If it fails halfway, undo it so the conversation stays valid."""
+    checkpoint(messages)  # snapshot the whole conversation so /rewind can undo this task
     messages[0] = {"role": "system", "content": system_prompt()}
     context.compact(messages)  # squeeze old turns if we're over the context budget
-    checkpoint = len(messages)
+    rollback_point = len(messages)
     messages.append({"role": "user", "content": task})
     try:
         return agent_loop(messages)
     except KeyboardInterrupt:
-        del messages[checkpoint:]
+        del messages[rollback_point:]
         print(color("\n(interrupted)", YELLOW))
         return ""
     except Exception as error:
-        del messages[checkpoint:]
+        del messages[rollback_point:]
         print(color(f"\n(error: {error})", YELLOW))
         return ""
 
@@ -296,8 +330,11 @@ HELP = f"""commands:
   /context                     how full the context budget is
   /compact                     summarise old turns now
   /reset                       clear the conversation, keep your settings
+  /rewind                      undo the last task (restores the conversation)
   /sessions                    list saved conversations
   /resume [id]                 switch to a saved conversation (newest if no id)
+  /todos [clear]               show (or clear) the todo list
+  /jobs                        list background jobs
   /rules                       show your allow/deny permission rules
   /allow tool[:pattern]        always allow a tool/command (e.g. /allow run_command:npm *)
   /deny tool[:pattern]         never allow a tool/command
@@ -305,6 +342,7 @@ HELP = f"""commands:
   /telemetry                   recent model/tool calls and timings
   /image PATH [question]       show an image in the workspace to a vision model
   /skills                      list skills; run one with /NAME what you want
+  /NAME [args]                 run a custom command from commands/NAME.md
 
 start-up flags:  pk-agent --continue      resume the most recent conversation
                  pk-agent --resume <id>   resume a specific one"""
@@ -330,6 +368,18 @@ def slash_command(text, messages):
         del messages[1:]  # keep the system prompt, drop the conversation
         injection.reset()  # untrusted content is gone from the context too
         print(color("conversation cleared", GREEN))
+        return
+    if command == "/rewind":
+        if rewind(messages):
+            print(color("rewound to before the last task", GREEN))
+        else:
+            print(color("nothing to rewind", YELLOW))
+        return
+    if command == "/todos":
+        print(todos.clear() if value == "clear" else todos.show())
+        return
+    if command == "/jobs":
+        print(background.summary())
         return
     if command == "/sessions":
         print(session.summary())
@@ -379,6 +429,9 @@ def slash_command(text, messages):
     if command == "/skills":
         print(skills.summary())
         return
+    if command[1:] in commands.find():  # /explain ... from commands/explain.md
+        ask(messages, commands.run(command[1:], value))
+        return
     if command[1:] in skills.find():  # /code-review app.py
         ask(messages, skills.task(command[1:], value))
         return
@@ -426,6 +479,7 @@ def main():
     if args:  # one task from the command line, then exit
         ask(messages, " ".join(args))
         session.save(SESSION_ID, messages)
+        background.shutdown()
         for client in mcp.CLIENTS:
             client.close()
         return
@@ -448,7 +502,8 @@ def main():
         elif text:
             ask(messages, text)
         session.save(SESSION_ID, messages)  # keep the saved copy up to date
-    for client in mcp.CLIENTS:  # loop ended: shut the MCP servers down
+    background.shutdown()  # loop ended: stop background jobs and MCP servers
+    for client in mcp.CLIENTS:
         client.close()
 
 

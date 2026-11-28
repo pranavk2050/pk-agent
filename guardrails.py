@@ -26,7 +26,9 @@ import injection
 import tools
 
 SAFE_TOOLS = {"read_file", "list_files", "find_files", "search_text", "read_document",
-              "remember", "use_skill"}
+              "check_job", "add_todo", "complete_todo", "remember", "use_skill"}
+
+COMMAND_TOOLS = {"run_command", "run_background"}  # both run a shell command
 
 NEVER_ALLOWED = [
     r"\brm\s+-\w*r\w*f?\s+(/|~|\*)",  # rm -rf /   rm -rf ~   rm -rf *
@@ -106,7 +108,7 @@ def show_rules():
 
 def check(name, args):
     """Return None to allow the call, or a sentence explaining why it's blocked."""
-    if name == "run_command":
+    if name in COMMAND_TOOLS:
         for pattern in NEVER_ALLOWED:
             if re.search(pattern, args.get("command", ""), re.IGNORECASE):
                 return "this command is on the deny-list"
@@ -126,7 +128,7 @@ def check(name, args):
 
     # Injection tripwire: once untrusted web/MCP content is in the conversation,
     # don't let the model run a shell command unattended in auto mode.
-    if (name == "run_command" and config.MODE == "auto"
+    if (name in COMMAND_TOOLS and config.MODE == "auto"
             and injection.tainted() and not any_rule("allow", name, args)):
         if not confirm("Untrusted web/MCP content is in the conversation. Allow this shell command?"):
             return "a shell command after untrusted content needs your confirmation"

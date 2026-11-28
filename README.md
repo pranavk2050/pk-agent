@@ -53,6 +53,10 @@ Point it at another folder with `WORKDIR=/path/to/project`.
 > /context                    how full the context budget is
 > /compact                    summarise old turns now
 > /reset                      clear the conversation, keep your settings
+> /rewind                     undo the last task (restores the conversation)
+> /todos                      show the todo list the agent is tracking
+> /jobs                       list background commands
+> /explain recursion          run a custom command from commands/explain.md
 > /sessions                   list saved conversations
 > /resume 20261128-173005     switch to a saved conversation (newest if no id)
 > /rules                      show your allow/deny permission rules
@@ -83,6 +87,8 @@ Conversations are saved automatically. Pick the last one back up with
 | `read_document` | Extract text from a PDF / Word / Excel / PowerPoint file |
 | `write_document` | Create a PDF / Word / Excel / PowerPoint file |
 | `run_command` | Run a shell command (60s limit, sandboxed) |
+| `run_background` | Start a long-running command (server/build) with no timeout; `check_job`/`stop_job` manage it |
+| `add_todo` / `complete_todo` | Track multi-step work in a todo list |
 | `remember` | Save a fact to `MEMORY.md` for next session |
 | `use_skill` | Load a skill's full instructions |
 
@@ -335,6 +341,8 @@ sandbox) is theirs; these are the additions I made on top:
 - **Vision** — `/image` shows a workspace image to a vision-capable model.
 - **Document reading** — `read_document` extracts text from PDF / Word / Excel / PowerPoint.
 - **Document writing** — `write_document` creates PDF / Word / Excel / PowerPoint files.
+- **Claude-Code-style UX** — background commands (`run_background`), `/rewind` to undo
+  the last task, a todo list (`/todos`), and custom slash commands from `commands/*.md`.
 - **Sub-agents** — `delegate` runs a focused subtask in its own context, and
   `delegate_parallel` runs several at once in threads.
 - **MCP client** — connect to Model Context Protocol servers and use their tools.

@@ -99,7 +99,9 @@ gap between "good personal tool" and "safe, dependable personal tool."
 
 - MCP **HTTP/SSE** transport + OAuth for remote servers. *(`mcp_client.py`)*
 - Web/desktop UI and IDE extensions.
-- Checkpoints/rewind, background tasks, resumable cloud sessions.
+- Checkpoints/rewind, background tasks, resumable cloud sessions. ✅ **Done:**
+  `/rewind`, background commands (`run_background`), a todo list, and custom slash
+  commands (`commands/*.md`).
 - Plugins/marketplace and a richer hooks ecosystem.
 
 ---
