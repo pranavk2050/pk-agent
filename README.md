@@ -121,9 +121,32 @@ Standard library only — no pytest, no install:
 python -m unittest discover -s tests
 ```
 
-33 tests cover the security-critical paths (the sandbox jail, the deny-list and
+36 tests cover the security-critical paths (the sandbox jail, the deny-list and
 permission rules) plus the file/search tools, streamed-reply parsing, sessions,
-skills, context budgeting and memory.
+skills, context budgeting, memory, and the eval harness.
+
+## Evals
+
+Tests check the code; **evals check whether the agent actually finishes tasks.**
+Each case runs in a throwaway workspace and is graded by looking at the result
+(files created, code that runs), not at what the agent said:
+
+```bash
+python -m evals.run                 # run every case, print a score
+python -m evals.run create_file     # run one by name
+```
+
+```text
+pk-agent eval - provider: ollama  model: qwen3:4b
+[PASS] create_file     (2.1s)
+[FAIL] python_fib      (8.3s)  - check failed
+...
+score: 3/4 (75%)
+```
+
+Results depend on the model — a bigger/smarter one scores higher. That's the
+point: it's a number you can watch move when you change model or prompt. Add
+your own cases in `evals/cases.py`.
 
 ## What I changed from the original
 
@@ -147,8 +170,10 @@ sandbox) is theirs; these are the additions I made on top:
   `/allow`, `/deny` to manage them in-chat.
 - **UX & robustness** — ANSI colors, UTF-8 output (so non-ASCII replies don't
   crash on Windows), a `/reset` command, and branding throughout.
-- **A test suite** — 33 stdlib `unittest` tests over the safety-critical paths
+- **A test suite** — 36 stdlib `unittest` tests over the safety-critical paths
   (sandbox jail, permission rules) and every feature above.
+- **An eval harness** — graded tasks that measure whether the agent actually
+  completes work, so quality is a number you can track (`python -m evals.run`).
 
 See the full history: `git log` (commits are grouped by feature).
 
