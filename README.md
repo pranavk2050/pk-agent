@@ -113,6 +113,18 @@ out-of-folder prompt → allow rules / auto → otherwise ask.
 | `skills/*/SKILL.md` + `use_skill` tool | Skills, plus bundled scripts and plugins |
 | One agent, streaming replies, save/resume sessions | Sub-agents, MCP servers, prompt caching, background tasks, checkpoints |
 
+## Tests
+
+Standard library only — no pytest, no install:
+
+```bash
+python -m unittest discover -s tests
+```
+
+33 tests cover the security-critical paths (the sandbox jail, the deny-list and
+permission rules) plus the file/search tools, streamed-reply parsing, sessions,
+skills, context budgeting and memory.
+
 ## What I changed from the original
 
 pk-agent is a fork of the [mini-claude](https://github.com/Srikanthdongalajsr/mini-claude)
@@ -135,6 +147,8 @@ sandbox) is theirs; these are the additions I made on top:
   `/allow`, `/deny` to manage them in-chat.
 - **UX & robustness** — ANSI colors, UTF-8 output (so non-ASCII replies don't
   crash on Windows), a `/reset` command, and branding throughout.
+- **A test suite** — 33 stdlib `unittest` tests over the safety-critical paths
+  (sandbox jail, permission rules) and every feature above.
 
 See the full history: `git log` (commits are grouped by feature).
 

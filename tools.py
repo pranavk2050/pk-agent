@@ -106,7 +106,10 @@ def search_text(pattern, path="."):
     hits = []
     for file in files_under(root):
         try:
-            with open(file, encoding="utf-8") as f:  # strict: binary files raise and are skipped
+            with open(file, "rb") as binary:
+                if b"\x00" in binary.read(4096):  # a NUL byte means binary, the rule grep uses
+                    continue
+            with open(file, encoding="utf-8") as f:  # strict: other binary files raise and are skipped
                 for number, line in enumerate(f, 1):
                     if regex.search(line):
                         rel = os.path.relpath(file, config.WORKDIR)
