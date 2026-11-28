@@ -20,7 +20,7 @@ import config
 PROVIDERS = {
     "groq":       ("https://api.groq.com/openai/v1",      "GROQ_API_KEY",       "openai/gpt-oss-120b"),
     "openrouter": ("https://openrouter.ai/api/v1",        "OPENROUTER_API_KEY", "openai/gpt-oss-20b:free"),
-    "nvidia":     ("https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY",     "openai/gpt-oss-120b"),
+    "nvidia":     ("https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY",     "nvidia/nemotron-3.5-super-vl-120b-a12b"),
     "ollama":     ("http://localhost:11434/v1",           None,                 "qwen3:4b"),  # local, no key
 }
 
