@@ -193,21 +193,21 @@ TOOLS = {
 }
 
 
+# A tool can register a full JSON Schema here instead of the plain string args
+# above. MCP tools use this, since their arguments can be numbers, lists, etc.
+RAW_SCHEMAS = {}
+
+
 def schemas():
     """Describe every tool in the JSON shape the OpenAI format expects."""
-    return [
-        {
-            "type": "function",
-            "function": {
-                "name": name,
-                "description": description,
-                "parameters": {
-                    "type": "object",
-                    "properties": {arg: {"type": "string", "description": meaning}
-                                   for arg, meaning in arguments.items()},
-                    "required": list(arguments),
-                },
-            },
+    out = []
+    for name, (_, description, arguments) in TOOLS.items():
+        parameters = RAW_SCHEMAS.get(name) or {
+            "type": "object",
+            "properties": {arg: {"type": "string", "description": meaning}
+                           for arg, meaning in arguments.items()},
+            "required": list(arguments),
         }
-        for name, (_, description, arguments) in TOOLS.items()
-    ]
+        out.append({"type": "function",
+                    "function": {"name": name, "description": description, "parameters": parameters}})
+    return out

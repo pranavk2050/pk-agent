@@ -134,7 +134,35 @@ out-of-folder prompt → allow rules / auto → otherwise ask.
 | `MEMORY.md` | CLAUDE.md files at user, project and folder level |
 | Summary of old turns + trimmed tool outputs (`context.py`) | Auto-compaction + `/compact` |
 | `skills/*/SKILL.md` + `use_skill` tool | Skills, plus bundled scripts and plugins |
-| One agent, streaming replies, save/resume sessions | Sub-agents, MCP servers, prompt caching, background tasks, checkpoints |
+| Streaming, sessions, sub-agents (`delegate`), MCP client | Prompt caching, real parallel sub-agents, background tasks, checkpoints |
+
+## Sub-agents
+
+For a big task with independent parts, the agent can hand one part to a fresh
+sub-agent with the `delegate` tool. The sub-agent gets its own clean context and
+the same tools, does the subtask, and returns just the result — so the main
+conversation stays focused. Nesting is depth-limited so agents can't recurse
+forever. (Claude Code's Task tool is the same idea, with real parallelism.)
+
+## MCP servers
+
+pk-agent is an [MCP](https://modelcontextprotocol.io) client. List servers under
+`mcp` in `settings.json` and it spawns them at startup, asks each for its tools,
+and registers them as `mcp__<server>__<tool>` so the model can call them like
+built-ins:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "files": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]}
+    }
+  }
+}
+```
+
+`/mcp` lists what connected. It's a teaching-sized client: newline-delimited
+JSON-RPC over stdio (the transport local MCP servers use), one request at a time.
 
 ## Tests
 
@@ -199,6 +227,8 @@ sandbox) is theirs; these are the additions I made on top:
   completes work, so quality is a number you can track (`python -m evals.run`).
 - **Optional Docker sandbox** — `SANDBOX=docker` runs each command in an isolated,
   network-less container instead of a bare subprocess.
+- **Sub-agents** — a `delegate` tool that runs a focused subtask in its own context.
+- **MCP client** — connect to Model Context Protocol servers and use their tools.
 
 See the full history: `git log` (commits are grouped by feature).
 

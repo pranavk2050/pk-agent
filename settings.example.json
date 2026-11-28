@@ -10,5 +10,14 @@
       "run_command:git push *",
       "write_file:*.env"
     ]
+  },
+  "mcp": {
+    "comment": "MCP servers to connect at startup. Their tools appear as mcp__<server>__<tool>.",
+    "servers": {
+      "files": {
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]
+      }
+    }
   }
 }

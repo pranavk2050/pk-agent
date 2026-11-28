@@ -21,6 +21,7 @@ import context
 import gateway
 import guardrails
 import hooks
+import mcp
 import memory
 import session
 import skills
@@ -232,6 +233,7 @@ HELP = f"""commands:
   /rules                       show your allow/deny permission rules
   /allow tool[:pattern]        always allow a tool/command (e.g. /allow run_command:npm *)
   /deny tool[:pattern]         never allow a tool/command
+  /mcp                         list connected MCP servers and their tools
   /skills                      list skills; run one with /NAME what you want
 
 start-up flags:  pk-agent --continue      resume the most recent conversation
@@ -278,6 +280,9 @@ def slash_command(text, messages):
     if command in ("/allow", "/deny"):
         print(color(guardrails.add_rule(command[1:], value), GREEN))
         return
+    if command == "/mcp":
+        print(mcp.summary())
+        return
     if command == "/context":
         print(f"~{context.estimate_tokens(messages):,} of {config.CONTEXT_TOKENS:,} tokens, "
               f"{len(context.split_turns(messages))} turns")
@@ -314,6 +319,7 @@ def main():
     global SESSION_ID
     enable_ansi()
     os.makedirs(config.WORKDIR, exist_ok=True)
+    mcp_report = mcp.load()  # connect to any MCP servers in settings.json (no-op if none)
     SESSION_ID = session.new_id()
     messages = [{"role": "system", "content": system_prompt()}]
 
@@ -334,11 +340,15 @@ def main():
     if args:  # one task from the command line, then exit
         ask(messages, " ".join(args))
         session.save(SESSION_ID, messages)
+        for client in mcp.CLIENTS:
+            client.close()
         return
 
     print(banner())
     print(status())
     print(color(f"sandbox: {config.WORKDIR}", DIM))
+    if mcp_report:
+        print(color("mcp: " + "; ".join(mcp_report), DIM))
     print(color("Type a task, or /help for commands. 'exit' quits.", DIM))
     while True:
         try:
@@ -352,6 +362,8 @@ def main():
         elif text:
             ask(messages, text)
         session.save(SESSION_ID, messages)  # keep the saved copy up to date
+    for client in mcp.CLIENTS:  # loop ended: shut the MCP servers down
+        client.close()
 
 
 if __name__ == "__main__":
