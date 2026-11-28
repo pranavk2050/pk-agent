@@ -6,8 +6,9 @@ read the file, base64-encode it into a data: URL, and send a user message that i
 [the question, the image]. Any vision model behind the gateway (e.g. NVIDIA's
 nemotron-vl, a Groq vision model, or a local llava) can then look at it.
 
-Images only go to the model; the path is still jailed to the workspace like every
-other file tool.
+Unlike the model's file tools, /image is a command *you* type, so it may point at
+any image on your machine (not just the workspace) — it's your own file, read-only,
+and only sent to the model.
 
 Part of pk-agent · by Pranav Kulkarni.
 """
@@ -15,16 +16,32 @@ Part of pk-agent · by Pranav Kulkarni.
 import base64
 import os
 
-import tools
+import config
 
 MAX_BYTES = 8_000_000  # refuse images bigger than this (a data: URL inflates them further)
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
         ".gif": "image/gif", ".webp": "image/webp"}
 
 
+def split_args(value):
+    """Parse `/image` arguments into (path, question). A quoted path may contain
+    spaces: /image "C:\\my pics\\a.png" what is this?"""
+    value = value.strip()
+    if value[:1] in ("'", '"'):
+        quote = value[0]
+        end = value.find(quote, 1)
+        if end != -1:
+            return value[1:end], value[end + 1:].strip()
+        return value[1:].strip(), ""
+    path, _, question = value.partition(" ")
+    return path.strip(), question.strip()
+
+
 def encode(path):
-    """Read an image from the workspace and return it as a data: URL."""
-    full = tools.inside_sandbox(path)  # same path jail as the file tools
+    """Read an image (relative to the workspace, or an absolute path) as a data: URL."""
+    full = os.path.realpath(os.path.join(config.WORKDIR, path))  # absolute paths pass through
+    if not os.path.isfile(full):
+        raise FileNotFoundError(f"no such image: {path}")
     mime = MIME.get(os.path.splitext(full)[1].lower())
     if mime is None:
         raise ValueError(f"unsupported image type; use one of {', '.join(sorted(MIME))}")

@@ -358,12 +358,12 @@ def slash_command(text, messages):
         print(telemetry.summary())
         return
     if command == "/image":
-        path, _, question = value.partition(" ")
+        path, question = vision.split_args(value)
         if not path:
-            print(color("usage: /image PATH [question]", YELLOW))
+            print(color('usage: /image PATH [question]   (quote paths with spaces)', YELLOW))
             return
         try:
-            content = vision.image_message(path.strip(), question.strip())
+            content = vision.image_message(path, question)
         except (ValueError, PermissionError, OSError) as error:
             print(color(f"can't load image: {error}", YELLOW))
             return

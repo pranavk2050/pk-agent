@@ -55,9 +55,26 @@ class VisionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             vision.encode("notes.txt")
 
-    def test_path_outside_workspace_is_blocked(self):
-        with self.assertRaises(PermissionError):
-            vision.encode("../escape.png")
+    def test_missing_file_raises(self):
+        with self.assertRaises(FileNotFoundError):
+            vision.encode("nope.png")
+
+    def test_absolute_path_outside_workspace_is_allowed(self):
+        # /image is user-typed, so it may point anywhere the user owns
+        outside = tempfile.mkdtemp()
+        try:
+            make_png(os.path.join(outside, "out.png"))
+            url = vision.encode(os.path.join(outside, "out.png"))
+            self.assertTrue(url.startswith("data:image/png;base64,"))
+        finally:
+            shutil.rmtree(outside, ignore_errors=True)
+
+    def test_split_args_handles_quotes_and_spaces(self):
+        self.assertEqual(vision.split_args('"C:/my pics/a.jpeg" what is this?'),
+                         ("C:/my pics/a.jpeg", "what is this?"))
+        self.assertEqual(vision.split_args("pic.png describe it"), ("pic.png", "describe it"))
+        self.assertEqual(vision.split_args("pic.png"), ("pic.png", ""))
+        self.assertEqual(vision.split_args('"only a path.png"'), ("only a path.png", ""))
 
     def test_image_does_not_inflate_token_estimate(self):
         huge = "data:image/png;base64," + "A" * 100_000
