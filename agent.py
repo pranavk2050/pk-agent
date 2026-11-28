@@ -31,7 +31,7 @@ SESSION_ID = None  # the file this conversation is saved to; set in main()
 
 # ---- Colors & banner: a little branding and nicer terminal output. ----
 USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
-CYAN, DIM, YELLOW, GREEN = "36", "2", "33", "32"
+CYAN, DIM, YELLOW, GREEN, PROMPT = "36", "2", "33", "32", "1;36"
 
 
 def color(text, code):
@@ -39,8 +39,9 @@ def color(text, code):
 
 
 def show(text):
-    """Print one streamed fragment: no newline, flushed so it shows up at once."""
-    print(text, end="", flush=True)
+    """Print one streamed fragment in the assistant's colour; no newline, flushed
+    so it shows up at once."""
+    print(color(text, GREEN), end="", flush=True)
 
 
 def enable_ansi():
@@ -187,7 +188,8 @@ start-up flags:  pk-agent --continue      resume the most recent conversation
 
 def status():
     model = gateway.model_name() + ("" if config.MODEL else "  (provider default)")
-    return f"provider: {config.PROVIDER}   model: {model}   mode: {config.MODE}"
+    return (f"provider: {color(config.PROVIDER, CYAN)}   "
+            f"model: {color(model, CYAN)}   mode: {color(config.MODE, CYAN)}")
 
 
 def slash_command(text, messages):
@@ -284,11 +286,11 @@ def main():
 
     print(banner())
     print(status())
-    print(f"sandbox: {config.WORKDIR}")
+    print(color(f"sandbox: {config.WORKDIR}", DIM))
     print(color("Type a task, or /help for commands. 'exit' quits.", DIM))
     while True:
         try:
-            text = input("\n> ").strip()
+            text = input(color("\n> ", PROMPT)).strip()
         except (EOFError, KeyboardInterrupt):
             break
         if text in ("exit", "quit"):
