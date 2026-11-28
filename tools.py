@@ -11,6 +11,7 @@ Part of pk-agent · by Pranav Kulkarni.
 import fnmatch
 import os
 import re
+import shutil
 import subprocess
 
 import config
@@ -122,12 +123,32 @@ def search_text(pattern, path="."):
     return "\n".join(hits) or f"(no matches for {pattern})"
 
 # running commands
+_DOCKER_AVAILABLE = None
+
+
+def docker_available():
+    """Is a working Docker daemon reachable? Checked once, then cached."""
+    global _DOCKER_AVAILABLE
+    if _DOCKER_AVAILABLE is None:
+        if shutil.which("docker") is None:
+            _DOCKER_AVAILABLE = False
+        else:
+            try:
+                _DOCKER_AVAILABLE = subprocess.run(
+                    ["docker", "info"], capture_output=True, timeout=10).returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                _DOCKER_AVAILABLE = False
+    return _DOCKER_AVAILABLE
+
+
 def run_command(command):
-    """Run a shell command. SANDBOX=docker isolates it in a throwaway container;
-    otherwise it runs locally (fast, but only as isolated as the path jail)."""
-    if config.SANDBOX == "docker":
-        return run_in_docker(command)
-    return run_local(command)
+    """Run a shell command. 'auto' (default) uses Docker when it's available and
+    falls back to local; 'docker' forces a throwaway container; 'local' runs it
+    directly (fast, but only as isolated as the path jail)."""
+    mode = config.SANDBOX
+    if mode == "auto":
+        mode = "docker" if docker_available() else "local"
+    return run_in_docker(command) if mode == "docker" else run_local(command)
 
 
 def run_local(command):

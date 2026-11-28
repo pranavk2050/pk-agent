@@ -27,6 +27,7 @@ import mcp_client as mcp
 import memory
 import session
 import skills
+import telemetry
 import tools
 
 MAX_STEPS = 25  # a safety net so a confused model can't loop forever
@@ -135,15 +136,18 @@ def run_tool(call):
         return f"ERROR: there is no tool called {name}"
     reason = hooks.run_before(name, args) or guardrails.check(name, args)
     if reason:
+        telemetry.log("tool", name=name, blocked=True, reason=reason)
         print(color(f"  BLOCKED: {reason}", YELLOW))
         return f"BLOCKED: {reason}"
 
     function = tools.TOOLS[name][0]
+    elapsed = telemetry.timer()
     try:
         result = function(**args)
     except Exception as error:
         result = f"ERROR: {type(error).__name__}: {error}"
     hooks.run_after(name, args, result)
+    telemetry.log("tool", name=name, ms=elapsed(), bytes=len(str(result)))
     if injection.is_untrusted(name):  # web/MCP output: fence it off as data, not instructions
         injection.mark()
         result = injection.wrap(name, str(result))
@@ -287,6 +291,7 @@ HELP = f"""commands:
   /allow tool[:pattern]        always allow a tool/command (e.g. /allow run_command:npm *)
   /deny tool[:pattern]         never allow a tool/command
   /mcp                         list connected MCP servers and their tools
+  /telemetry                   recent model/tool calls and timings
   /skills                      list skills; run one with /NAME what you want
 
 start-up flags:  pk-agent --continue      resume the most recent conversation
@@ -336,6 +341,9 @@ def slash_command(text, messages):
         return
     if command == "/mcp":
         print(mcp.summary())
+        return
+    if command == "/telemetry":
+        print(telemetry.summary())
         return
     if command == "/context":
         print(f"~{context.estimate_tokens(messages):,} of {config.CONTEXT_TOKENS:,} tokens, "

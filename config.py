@@ -28,9 +28,10 @@ PROVIDER = os.environ.get("PROVIDER", "groq")  # groq | openrouter | nvidia | ol
 MODEL = os.environ.get("MODEL")                # empty = the provider's default
 MODE = os.environ.get("MODE", "ask")           # ask | auto | read-only
 
-# Where shell commands run: "local" runs them with subprocess (fast, not isolated);
-# "docker" runs each one in a throwaway container with no network (real isolation).
-SANDBOX = os.environ.get("SANDBOX", "local")   # local | docker
+# Where shell commands run: "auto" (default) uses Docker when it's available and
+# falls back to local; "docker" forces an isolated, network-less container; "local"
+# runs them directly with subprocess (fast, but only as isolated as the path jail).
+SANDBOX = os.environ.get("SANDBOX", "auto")    # auto | local | docker
 
 # How many sub-agent model calls may run at once (delegate_parallel). Lower it on a
 # rate-limited free tier (e.g. 2); raise it where the provider allows concurrency.

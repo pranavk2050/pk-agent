@@ -59,6 +59,7 @@ Point it at another folder with `WORKDIR=/path/to/project`.
 > /allow run_command:npm *    stop being asked about matching calls
 > /deny write_file:*.env      never allow matching calls
 > /skills                     list skills (add your own in skills/NAME/SKILL.md)
+> /telemetry                  recent model/tool calls and timings
 > /code-review fib.py         run a skill yourself
 > exit
 ```
@@ -87,9 +88,11 @@ always allowed — they run even in read-only mode and never ask for approval.
 
 ## Sandbox
 
-By default shell commands run locally (`SANDBOX=local`) — fast, but only as
-isolated as the path jail (an absolute path in a command can still reach the
-host). For real isolation, set `SANDBOX=docker`: each command runs in a
+By default (`SANDBOX=auto`) shell commands run in Docker **when it's available**
+and fall back to local otherwise — so you get isolation for free if you have
+Docker, and it still works if you don't. Force it with `SANDBOX=docker` or
+`SANDBOX=local`. Local is fast but only as isolated as the path jail (an absolute
+path in a command can still reach the host); Docker runs each command in a
 throwaway container with **no network**, capped memory/CPU, none of your
 environment (so no secrets leak in), and only the workspace mounted.
 
@@ -243,6 +246,20 @@ actually using an MCP tool. A case that names a `requires` tool is skipped (not
 failed) when that server isn't configured — e.g. `mcp_fetch` grades the agent on
 calling the fetch MCP tool, and is skipped unless the fetch server is set up.
 
+## Telemetry
+
+Every model call and tool call is logged as one JSON line to `telemetry.jsonl`
+(next to the code, gitignored) with timings — the standard-library-sized version of
+the tracing a production agent emits, no dependency. `/telemetry` summarises it:
+
+```text
+3 model calls (4210 ms total), 5 tool calls (1 blocked)
+recent:
+  model  openai/gpt-oss-120b  1180ms
+  tool   write_file  2ms
+  tool   run_command  812ms
+```
+
 ## What I changed from the original
 
 pk-agent is a fork of the [mini-claude](https://github.com/Srikanthdongalajsr/mini-claude)
@@ -269,8 +286,9 @@ sandbox) is theirs; these are the additions I made on top:
   (sandbox jail, permission rules) and every feature above.
 - **An eval harness** — graded tasks that measure whether the agent actually
   completes work, so quality is a number you can track (`python -m evals.run`).
-- **Optional Docker sandbox** — `SANDBOX=docker` runs each command in an isolated,
-  network-less container instead of a bare subprocess.
+- **Docker sandbox** — `SANDBOX=auto` runs commands in an isolated, network-less
+  container when Docker is available, falling back to a bare subprocess otherwise.
+- **Telemetry** — model/tool calls logged to `telemetry.jsonl` with timings; `/telemetry`.
 - **Sub-agents** — `delegate` runs a focused subtask in its own context, and
   `delegate_parallel` runs several at once in threads.
 - **MCP client** — connect to Model Context Protocol servers and use their tools.

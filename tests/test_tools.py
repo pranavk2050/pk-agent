@@ -13,11 +13,14 @@ class ToolsTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.saved_workdir = config.WORKDIR
+        self.saved_sandbox = config.SANDBOX
         config.WORKDIR = os.path.realpath(self.tmp)
+        config.SANDBOX = "local"  # keep command tests off Docker and deterministic
         tools.APPROVED.clear()
 
     def tearDown(self):
         config.WORKDIR = self.saved_workdir
+        config.SANDBOX = self.saved_sandbox
         tools.APPROVED.clear()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
@@ -90,6 +93,29 @@ class ToolsTest(unittest.TestCase):
         finally:
             config.SANDBOX = saved
             tools.run_in_docker = saved_fn
+
+    def test_sandbox_auto_uses_docker_when_available(self):
+        saved_avail, saved_docker = tools.docker_available, tools.run_in_docker
+        seen = {}
+        config.SANDBOX = "auto"
+        tools.docker_available = lambda: True
+        tools.run_in_docker = lambda cmd: seen.setdefault("cmd", cmd) or "exit code 0\nok"
+        try:
+            tools.run_command("echo hi")
+            self.assertEqual(seen["cmd"], "echo hi")
+        finally:
+            tools.docker_available, tools.run_in_docker = saved_avail, saved_docker
+
+    def test_sandbox_auto_falls_back_to_local(self):
+        saved_avail = tools.docker_available
+        config.SANDBOX = "auto"
+        tools.docker_available = lambda: False
+        try:
+            out = tools.run_command("echo hi")
+            self.assertIn("exit code 0", out)  # ran locally
+            self.assertIn("hi", out)
+        finally:
+            tools.docker_available = saved_avail
 
     def test_run_in_docker_reports_missing_docker(self):
         saved_run = tools.subprocess.run

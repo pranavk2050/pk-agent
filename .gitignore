@@ -3,4 +3,5 @@ settings.json
 workspace/
 sessions/
 audit.log
+telemetry.jsonl
 __pycache__/

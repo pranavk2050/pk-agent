@@ -15,6 +15,7 @@ import urllib.error
 import urllib.request
 
 import config
+import telemetry
 
 #   name           base URL                                API key variable      default model
 PROVIDERS = {
@@ -53,12 +54,15 @@ def chat(messages, tools, on_token=None):
     request = urllib.request.Request(base_url + "/chat/completions",
                                      data=json.dumps(body).encode(), headers=headers)
 
+    elapsed = telemetry.timer()
     for attempt in range(5):
         try:
             with urllib.request.urlopen(request, timeout=300) as response:
-                if on_token is None:
-                    return clean(json.load(response)["choices"][0]["message"])
-                return read_stream(response, on_token)
+                reply = (clean(json.load(response)["choices"][0]["message"])
+                         if on_token is None else read_stream(response, on_token))
+            telemetry.log("model", provider=config.PROVIDER, model=model_name(),
+                          ms=elapsed(), streamed=on_token is not None)
+            return reply
         except urllib.error.HTTPError as error:
             if error.code in (429, 500, 502, 503) and attempt < 4:
                 time.sleep(wait_time(error, attempt))

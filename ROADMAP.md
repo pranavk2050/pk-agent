@@ -40,9 +40,9 @@ gap between "good personal tool" and "safe, dependable personal tool."
   output is fenced in an `UNTRUSTED` boundary (data, not instructions), and a taint
   tripwire stops unattended `run_command` in auto mode once untrusted content is in
   context. Still worth pairing with sandbox-by-default below.
-- **Sandbox by default + egress control.** Make `SANDBOX=docker` the default and
-  add a network allowlist, so untrusted code can't reach the host or the internet
-  freely. *(`tools.py:run_command`)*
+- **Sandbox by default.** ✅ **Implemented**: `SANDBOX=auto` (the default) runs
+  commands in Docker when it's available and falls back to local otherwise;
+  containers already have no network. *(`tools.py:run_command`)*
 - **Real secret handling.** Move beyond plaintext `.env`; use the OS keychain and
   never leak keys into MCP server environments. *(`config.py`, `mcp_client.py`)*
 - **Anthropic provider + prompt caching + real token counting.** Add native
@@ -52,8 +52,9 @@ gap between "good personal tool" and "safe, dependable personal tool."
 - **Concurrency cap.** ✅ **Implemented**: `MAX_CONCURRENCY` (a semaphore in
   `agent.py`) bounds simultaneous sub-agent model calls so `delegate_parallel` won't
   trigger rate-limit backoff; lower it to 2 on free tiers.
-- **Observability.** Structured JSON logs + OpenTelemetry spans around every model
-  and tool call. *(`hooks.py`)*
+- **Observability.** ✅ **Implemented** (stdlib version): every model and tool call
+  is logged as a JSON line to `telemetry.jsonl` with timings; `/telemetry`
+  summarises it. *(`telemetry.py`)* Full OpenTelemetry would add a dependency.
 - **Eval gating.** Grow the eval set and run it as a nightly (keyed) CI job.
 
 ## Phase 1 — Turn the engine into a service &nbsp;`[code, weeks]`
