@@ -1,4 +1,5 @@
 .env
+settings.json
 workspace/
 sessions/
 audit.log

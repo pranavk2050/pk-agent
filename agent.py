@@ -176,6 +176,9 @@ HELP = f"""commands:
   /reset                       clear the conversation, keep your settings
   /sessions                    list saved conversations
   /resume [id]                 switch to a saved conversation (newest if no id)
+  /rules                       show your allow/deny permission rules
+  /allow tool[:pattern]        always allow a tool/command (e.g. /allow run_command:npm *)
+  /deny tool[:pattern]         never allow a tool/command
   /skills                      list skills; run one with /NAME what you want
 
 start-up flags:  pk-agent --continue      resume the most recent conversation
@@ -214,6 +217,12 @@ def slash_command(text, messages):
         SESSION_ID = target
         turns = sum(1 for m in messages if m["role"] == "user")
         print(color(f"resumed {target} ({turns} turns)", GREEN))
+        return
+    if command == "/rules":
+        print(guardrails.show_rules())
+        return
+    if command in ("/allow", "/deny"):
+        print(color(guardrails.add_rule(command[1:], value), GREEN))
         return
     if command == "/context":
         print(f"~{context.estimate_tokens(messages):,} of {config.CONTEXT_TOKENS:,} tokens, "

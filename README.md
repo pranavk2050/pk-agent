@@ -53,6 +53,9 @@ Point it at another folder with `WORKDIR=/path/to/project`.
 > /reset                      clear the conversation, keep your settings
 > /sessions                   list saved conversations
 > /resume 20261128-173005     switch to a saved conversation (newest if no id)
+> /rules                      show your allow/deny permission rules
+> /allow run_command:npm *    stop being asked about matching calls
+> /deny write_file:*.env      never allow matching calls
 > /skills                     list skills (add your own in skills/NAME/SKILL.md)
 > /code-review fib.py         run a skill yourself
 > exit
@@ -80,12 +83,30 @@ Conversations are saved automatically. Pick the last one back up with
 The reading tools (`read_file`, `list_files`, `find_files`, `search_text`) are
 always allowed — they run even in read-only mode and never ask for approval.
 
+## Permission rules
+
+Instead of answering `y` to the same call over and over, give pk-agent standing
+rules. When it asks, answer **`a` (always)** and it writes an allow rule so it
+never asks about that tool/command again. Rules live in `settings.json`
+(copy `settings.example.json` to start), and you can manage them in-chat:
+
+```text
+> /rules                      show current allow / deny rules
+> /allow run_command:npm *    always allow commands starting with "npm "
+> /deny write_file:*.env      never allow writing .env files
+```
+
+A rule is `tool` (any use) or `tool:pattern` — a glob matched against the
+**command** (for `run_command`) or the **file path** (for the file tools).
+Order of checks: hard deny-list → your deny rules → read-only mode →
+out-of-folder prompt → allow rules / auto → otherwise ask.
+
 ## What real Claude Code adds
 
 | pk-agent | Claude Code |
 |---|---|
 | Path jail + no secrets in env | OS-level sandbox (filesystem + network isolation) |
-| `ask / auto / read-only` | Permission modes plus allow/deny rules per tool and command |
+| `ask / auto / read-only` + allow/deny rules in settings.json | The same idea, plus per-directory settings and managed org policy |
 | Python-function hooks | Shell-command hooks in settings.json (PreToolUse, PostToolUse, Stop…) |
 | `MEMORY.md` | CLAUDE.md files at user, project and folder level |
 | Summary of old turns + trimmed tool outputs (`context.py`) | Auto-compaction + `/compact` |

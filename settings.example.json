@@ -1,0 +1,14 @@
+{
+  "comment": "Copy to settings.json to pre-load permission rules. A rule is 'tool' (any use) or 'tool:pattern' (a glob matched against the command for run_command, or the file path for file tools). pk-agent also writes here when you answer 'always' at a prompt.",
+  "permissions": {
+    "allow": [
+      "run_command:npm test",
+      "run_command:python *",
+      "write_file:*.py"
+    ],
+    "deny": [
+      "run_command:git push *",
+      "write_file:*.env"
+    ]
+  }
+}
