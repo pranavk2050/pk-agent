@@ -173,9 +173,16 @@ works on Windows too (as `npx.cmd`). It's a teaching-sized client:
 newline-delimited JSON-RPC over stdio (the transport local MCP servers use), one
 request at a time.
 
-Verified against the real `@modelcontextprotocol/server-filesystem` (Node): it
-registers all 16 of its tools (`read_text_file`, `list_directory`, `write_file`,
-`search_files`, ...) and they work.
+Node servers run via `npx` (no install). Python servers need a one-time
+`pip install` first, then run as `python -m <module>`:
+
+```bash
+pip install mcp-server-fetch mcp-server-git
+```
+
+Verified end-to-end against three real servers: `@modelcontextprotocol/server-filesystem`
+(16 tools), `mcp-server-git` (14 tools — `git_status`, `git_log`, `git_diff`, ...),
+and `mcp-server-fetch` (fetches a URL as markdown).
 
 ## Tests
 

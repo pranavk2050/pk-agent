@@ -5,7 +5,7 @@ import os
 import sys
 import unittest
 
-import mcp
+import mcp_client as mcp
 import tools
 
 MOCK_SERVER = os.path.join(os.path.dirname(__file__), "mcp_mock_server.py")

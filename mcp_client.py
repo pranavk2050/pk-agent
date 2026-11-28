@@ -19,6 +19,9 @@ This is a teaching-sized client: one request at a time, newline-delimited JSON
 over stdio (the transport MCP uses for local servers). It doesn't do the HTTP/SSE
 transport or server-initiated requests.
 
+The file is mcp_client.py, not mcp.py, on purpose: Python MCP servers import the
+official `mcp` SDK, and a local mcp.py on the path would shadow it and break them.
+
 Part of pk-agent · by Pranav Kulkarni.
 """
 

@@ -22,7 +22,7 @@ import context
 import gateway
 import guardrails
 import hooks
-import mcp
+import mcp_client as mcp
 import memory
 import session
 import skills

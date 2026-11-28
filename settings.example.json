@@ -17,6 +17,14 @@
       "files": {
         "command": "npx",
         "args": ["-y", "@modelcontextprotocol/server-filesystem", "."]
+      },
+      "fetch": {
+        "command": "python",
+        "args": ["-m", "mcp_server_fetch"]
+      },
+      "git": {
+        "command": "python",
+        "args": ["-m", "mcp_server_git", "--repository", "."]
       }
     }
   }
