@@ -24,6 +24,7 @@ Part of pk-agent · by Pranav Kulkarni.
 
 import json
 import os
+import shutil
 import subprocess
 
 import config
@@ -45,8 +46,11 @@ class Client:
 
     def __init__(self, name, command, args=None, env=None):
         self.name = name
+        # Resolve via PATH so a config can say "npx" and still work on Windows,
+        # where the real file is npx.cmd (shutil.which honours PATHEXT).
+        resolved = shutil.which(command) or command
         self.proc = subprocess.Popen(
-            [command, *(args or [])],
+            [resolved, *(args or [])],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             text=True, bufsize=1, env={**os.environ, **(env or {})})
         self._id = 0

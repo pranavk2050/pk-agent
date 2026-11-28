@@ -168,8 +168,14 @@ built-ins:
 }
 ```
 
-`/mcp` lists what connected. It's a teaching-sized client: newline-delimited
-JSON-RPC over stdio (the transport local MCP servers use), one request at a time.
+`/mcp` lists what connected. Commands are resolved through your PATH, so `npx`
+works on Windows too (as `npx.cmd`). It's a teaching-sized client:
+newline-delimited JSON-RPC over stdio (the transport local MCP servers use), one
+request at a time.
+
+Verified against the real `@modelcontextprotocol/server-filesystem` (Node): it
+registers all 16 of its tools (`read_text_file`, `list_directory`, `write_file`,
+`search_files`, ...) and they work.
 
 ## Tests
 
