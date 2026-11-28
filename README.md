@@ -60,6 +60,7 @@ Point it at another folder with `WORKDIR=/path/to/project`.
 > /deny write_file:*.env      never allow matching calls
 > /skills                     list skills (add your own in skills/NAME/SKILL.md)
 > /telemetry                  recent model/tool calls and timings
+> /image diagram.png what is wrong here   show an image to a vision model
 > /code-review fib.py         run a skill yourself
 > exit
 ```
@@ -246,6 +247,21 @@ actually using an MCP tool. A case that names a `requires` tool is skipped (not
 failed) when that server isn't configured — e.g. `mcp_fetch` grades the agent on
 calling the fetch MCP tool, and is skipped unless the fetch server is set up.
 
+## Vision (images)
+
+pk-agent can show an image to a **vision-capable model**. Put an image in the
+workspace and:
+
+```text
+> /image screenshot.png what is wrong in this UI?
+```
+
+It reads the file (jailed to the workspace like every file tool), base64-encodes it
+into the message, and sends it to the model (`vision.py`). Use a vision model —
+NVIDIA's default `nemotron-...-vl` works, as do Groq vision models and a local
+`llava`; text-only models (gpt-oss, qwen3) will ignore or reject the image.
+Supported: png, jpg, gif, webp (up to 8 MB).
+
 ## Telemetry
 
 Every model call and tool call is logged as one JSON line to `telemetry.jsonl`
@@ -289,6 +305,7 @@ sandbox) is theirs; these are the additions I made on top:
 - **Docker sandbox** — `SANDBOX=auto` runs commands in an isolated, network-less
   container when Docker is available, falling back to a bare subprocess otherwise.
 - **Telemetry** — model/tool calls logged to `telemetry.jsonl` with timings; `/telemetry`.
+- **Vision** — `/image` shows a workspace image to a vision-capable model.
 - **Sub-agents** — `delegate` runs a focused subtask in its own context, and
   `delegate_parallel` runs several at once in threads.
 - **MCP client** — connect to Model Context Protocol servers and use their tools.

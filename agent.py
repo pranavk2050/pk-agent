@@ -29,6 +29,7 @@ import session
 import skills
 import telemetry
 import tools
+import vision
 
 MAX_STEPS = 25  # a safety net so a confused model can't loop forever
 MAX_SUBAGENT_DEPTH = 2  # how deeply sub-agents may nest, so they can't recurse forever
@@ -292,6 +293,7 @@ HELP = f"""commands:
   /deny tool[:pattern]         never allow a tool/command
   /mcp                         list connected MCP servers and their tools
   /telemetry                   recent model/tool calls and timings
+  /image PATH [question]       show an image in the workspace to a vision model
   /skills                      list skills; run one with /NAME what you want
 
 start-up flags:  pk-agent --continue      resume the most recent conversation
@@ -344,6 +346,18 @@ def slash_command(text, messages):
         return
     if command == "/telemetry":
         print(telemetry.summary())
+        return
+    if command == "/image":
+        path, _, question = value.partition(" ")
+        if not path:
+            print(color("usage: /image PATH [question]", YELLOW))
+            return
+        try:
+            content = vision.image_message(path.strip(), question.strip())
+        except (ValueError, PermissionError, OSError) as error:
+            print(color(f"can't load image: {error}", YELLOW))
+            return
+        ask(messages, content)  # a multimodal turn: the question plus the image
         return
     if command == "/context":
         print(f"~{context.estimate_tokens(messages):,} of {config.CONTEXT_TOKENS:,} tokens, "

@@ -26,8 +26,22 @@ Use short bullet points."""
 
 
 def estimate_tokens(messages):
-    """A rough count: about 4 characters per token. Good enough for a budget."""
-    return len(json.dumps(messages)) // 4
+    """A rough count: about 4 characters per token. Good enough for a budget.
+    An image part is counted as a flat cost, not its (huge) base64 length."""
+    return sum(_message_chars(m) for m in messages) // 4
+
+
+def _message_chars(message):
+    content = message.get("content")
+    chars = 0
+    if isinstance(content, str):
+        chars += len(content)
+    elif isinstance(content, list):  # multimodal: text parts + a flat cost per image
+        for part in content:
+            chars += 4000 if part.get("type") == "image_url" else len(part.get("text", ""))
+    for call in message.get("tool_calls", []):
+        chars += len(json.dumps(call))
+    return chars
 
 
 def split_turns(messages):
@@ -67,6 +81,8 @@ def summarise(old_messages):
     lines = []
     for m in old_messages:
         text = m.get("content") or ""
+        if isinstance(text, list):  # multimodal: keep the text parts, note the image
+            text = " ".join(p.get("text", "") for p in text if p.get("type") == "text") + " [image]"
         for call in m.get("tool_calls", []):
             text += f" [called {call['function']['name']} {call['function']['arguments'][:200]}]"
         lines.append(f"{m['role']}: {text[:2000]}")
