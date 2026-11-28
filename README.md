@@ -81,6 +81,7 @@ Conversations are saved automatically. Pick the last one back up with
 | `find_files` | Find files by name with a glob like `*.py` |
 | `search_text` | Search file contents for a regex (like grep) |
 | `read_document` | Extract text from a PDF / Word / Excel / PowerPoint file |
+| `write_document` | Create a PDF / Word / Excel / PowerPoint file |
 | `run_command` | Run a shell command (60s limit, sandboxed) |
 | `remember` | Save a fact to `MEMORY.md` for next session |
 | `use_skill` | Load a skill's full instructions |
@@ -264,6 +265,15 @@ without it you get a clear message rather than garbage. Legacy binary `.doc/.xls
 aren't supported — save them as the modern format first. (`read_file` on a document
 redirects you here.)
 
+**Writing** them works too — `write_document` creates `.docx`/`.pdf`/`.xlsx` with the
+standard library, and `.pptx` via the optional `python-pptx` package:
+
+```text
+> create a Word doc report.docx summarising our progress
+> make budget.xlsx with columns Item, Cost and three rows
+> build a slide deck deck.pptx from these three points
+```
+
 ## Vision (images)
 
 pk-agent can show an image to a **vision-capable model**. Put an image in the
@@ -324,6 +334,7 @@ sandbox) is theirs; these are the additions I made on top:
 - **Telemetry** — model/tool calls logged to `telemetry.jsonl` with timings; `/telemetry`.
 - **Vision** — `/image` shows a workspace image to a vision-capable model.
 - **Document reading** — `read_document` extracts text from PDF / Word / Excel / PowerPoint.
+- **Document writing** — `write_document` creates PDF / Word / Excel / PowerPoint files.
 - **Sub-agents** — `delegate` runs a focused subtask in its own context, and
   `delegate_parallel` runs several at once in threads.
 - **MCP client** — connect to Model Context Protocol servers and use their tools.

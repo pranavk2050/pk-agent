@@ -19,6 +19,7 @@ import threading
 
 import config
 import context
+import docwrite
 import documents
 import gateway
 import guardrails
@@ -119,6 +120,11 @@ tools.TOOLS["use_skill"] = (skills.use_skill, "Load a skill's full instructions.
 tools.TOOLS["read_document"] = (documents.extract,
                                 "Read the text of a PDF, Word (.docx), Excel (.xlsx) or PowerPoint (.pptx) file.",
                                 {"path": "Path to the document, relative to the project"})
+tools.TOOLS["write_document"] = (docwrite.create,
+                                 "Create a .docx/.pdf (text, one paragraph per line), .xlsx (CSV rows) "
+                                 "or .pptx (slides split by a blank line, first line is the title) file.",
+                                 {"path": "File path to create, relative to the project",
+                                  "content": "The content, in the format for the file type"})
 
 
 def system_prompt():
