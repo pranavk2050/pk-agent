@@ -1,0 +1,123 @@
+"""Step 20 · Full-screen TUI: the input stays docked at the bottom while replies
+stream in above it, like Claude Code.
+
+Opt-in with `pk-agent --tui`; needs a real terminal and prompt_toolkit. The agent
+runs in a worker thread so the UI stays responsive, and everything it prints is
+redirected into the scrolling output pane. Approval prompts (ask mode) are answered
+in the same input box. Monochrome for now — ANSI colours are stripped in the pane.
+
+Part of pk-agent · by Pranav Kulkarni.
+"""
+
+import asyncio
+import re
+import sys
+import threading
+
+import config
+import guardrails
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def run(on_submit, header=""):
+    from prompt_toolkit import Application
+    from prompt_toolkit.document import Document
+    from prompt_toolkit.key_binding import KeyBindings
+    from prompt_toolkit.layout import HSplit, Layout, Window
+    from prompt_toolkit.layout.controls import FormattedTextControl
+    from prompt_toolkit.widgets import TextArea
+
+    state = {"busy": False, "confirm": None, "loop": None}
+
+    output = TextArea(text=_ANSI.sub("", header), read_only=True,
+                      scrollbar=True, wrap_lines=True, focusable=False)
+
+    def append(text):
+        text = _ANSI.sub("", text)
+        new = output.text + text
+        output.buffer.set_document(Document(new, len(new)), bypass_readonly=True)
+
+    class Writer:
+        def write(self, text):
+            if text and state["loop"]:
+                state["loop"].call_soon_threadsafe(lambda: (append(text), app.invalidate()))
+        def flush(self):
+            pass
+
+    writer = Writer()
+
+    def worker(text):
+        sys.stdout = writer  # capture the agent's prints into the pane
+        try:
+            on_submit(text)
+        except Exception as error:
+            writer.write(f"\n(error: {error})\n")
+        finally:
+            sys.stdout = sys.__stdout__
+            state["busy"] = False
+            if state["loop"]:
+                state["loop"].call_soon_threadsafe(app.invalidate)
+
+    def accept(buff):
+        text = buff.text
+        if state["confirm"] is not None:  # we're waiting for a y/n answer
+            answer, event = state["confirm"]
+            answer["value"] = text.strip().lower() in ("y", "yes")
+            state["confirm"] = None
+            event.set()
+            return False
+        if state["busy"] or not text.strip():
+            return False  # ignore input while the agent is working
+        if text.strip() in ("exit", "quit"):
+            app.exit()
+            return False
+        append(f"› {text}\n")
+        state["busy"] = True
+        threading.Thread(target=worker, args=(text,), daemon=True).start()
+        return False  # clear the input line
+
+    input_area = TextArea(height=1, prompt="› ", multiline=False, accept_handler=accept)
+
+    def status_text():
+        flag = " · (working...)" if state["busy"] else ""
+        return f" {config.MODE} mode · {config.PROVIDER}{flag} · Ctrl-C to quit"
+
+    root = HSplit([
+        output,
+        Window(height=1, char="─"),
+        input_area,
+        Window(height=1, content=FormattedTextControl(status_text), style="reverse"),
+    ])
+
+    kb = KeyBindings()
+
+    @kb.add("c-c")
+    @kb.add("c-d")
+    def _(event):
+        event.app.exit()
+
+    app = Application(layout=Layout(root, focused_element=input_area),
+                      key_bindings=kb, full_screen=True)
+
+    # Route approval prompts (ask mode) through the input box.
+    def tui_confirm(question):
+        print(f"  {question} [y/N] ")  # goes to the pane via the redirected stdout
+        event = threading.Event()
+        answer = {"value": False}
+        state["confirm"] = (answer, event)
+        if state["loop"]:
+            state["loop"].call_soon_threadsafe(app.invalidate)
+        event.wait()
+        return answer["value"]
+
+    def pre_run():
+        state["loop"] = asyncio.get_event_loop()
+
+    saved_confirm = guardrails.confirm
+    guardrails.confirm = tui_confirm
+    try:
+        app.run(pre_run=pre_run)
+    finally:
+        guardrails.confirm = saved_confirm
+        sys.stdout = sys.__stdout__

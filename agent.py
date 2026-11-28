@@ -464,6 +464,9 @@ def main():
     messages = [{"role": "system", "content": system_prompt()}]
 
     args = sys.argv[1:]
+    use_tui = "--tui" in args  # full-screen UI with the input docked at the bottom
+    if use_tui:
+        args = [a for a in args if a != "--tui"]
     resumed = None  # --continue / --resume: pick a saved conversation back up
     if args and args[0] in ("--continue", "-c"):
         resumed, args = session.latest_id(), args[1:]
@@ -480,6 +483,26 @@ def main():
     if args:  # one task from the command line, then exit
         ask(messages, " ".join(args))
         session.save(SESSION_ID, messages)
+        background.shutdown()
+        for client in mcp.CLIENTS:
+            client.close()
+        return
+
+    if use_tui:  # full-screen UI: input docked at the bottom, output scrolls above
+        import tui
+
+        def on_submit(text):
+            if text.startswith("/"):
+                slash_command(text, messages)
+            elif text:
+                ask(messages, text)
+            session.save(SESSION_ID, messages)
+
+        header = f"{banner()}\n{status()}\nsandbox: {config.WORKDIR}\n"
+        if mcp_report:
+            header += "mcp: " + "; ".join(mcp_report) + "\n"
+        header += "Type a task, or /help for commands. Ctrl-C to quit.\n"
+        tui.run(on_submit, header)
         background.shutdown()
         for client in mcp.CLIENTS:
             client.close()

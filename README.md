@@ -345,6 +345,8 @@ sandbox) is theirs; these are the additions I made on top:
   the last task, a todo list (`/todos`), and custom slash commands from `commands/*.md`.
 - **Pinned input box** — a framed prompt kept at the bottom via `prompt_toolkit`
   (`pip install prompt_toolkit`); falls back to a plain prompt without it.
+  `pk-agent --tui` runs a full-screen UI with the input docked at the bottom and
+  replies streaming in above it (experimental).
 - **Sub-agents** — `delegate` runs a focused subtask in its own context, and
   `delegate_parallel` runs several at once in threads.
 - **MCP client** — connect to Model Context Protocol servers and use their tools.
