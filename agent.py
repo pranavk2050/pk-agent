@@ -32,6 +32,7 @@ SESSION_ID = None  # the file this conversation is saved to; set in main()
 # ---- Colors & banner: a little branding and nicer terminal output. ----
 USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
 CYAN, DIM, YELLOW, GREEN, PROMPT = "36", "2", "33", "32", "1;36"
+REPLY_STARTED = False  # per turn: has the current reply printed its marker yet?
 
 
 def color(text, code):
@@ -39,9 +40,14 @@ def color(text, code):
 
 
 def show(text):
-    """Print one streamed fragment in the assistant's colour; no newline, flushed
-    so it shows up at once."""
-    print(color(text, GREEN), end="", flush=True)
+    """Print one streamed fragment of the reply. The body stays in the terminal's
+    default colour (easiest to read); a cyan marker just flags where a reply begins.
+    Flushed, no newline, so it shows up live as it arrives."""
+    global REPLY_STARTED
+    if not REPLY_STARTED:
+        print(color("● ", CYAN), end="", flush=True)
+        REPLY_STARTED = True
+    print(text, end="", flush=True)
 
 
 def enable_ansi():
@@ -131,8 +137,10 @@ def run_tool(call):
 
 def agent_loop(messages):
     """Keep calling the model until it answers without asking for a tool."""
+    global REPLY_STARTED
     for _ in range(MAX_STEPS):
         context.trim_results(messages)  # a long task can outgrow the budget too
+        REPLY_STARTED = False  # a new reply: show its marker on the first token
         reply = gateway.chat(messages, tools.schemas(), on_token=show)
         if reply.get("content"):
             print()  # end the line the streamed text was written on
