@@ -27,6 +27,8 @@ import skills
 import tools
 
 MAX_STEPS = 25  # a safety net so a confused model can't loop forever
+MAX_SUBAGENT_DEPTH = 2  # how deeply sub-agents may nest, so they can't recurse forever
+SUBAGENT_DEPTH = 0
 SESSION_ID = None  # the file this conversation is saved to; set in main()
 
 # ---- Colors & banner: a little branding and nicer terminal output. ----
@@ -81,6 +83,7 @@ You work in this folder: {workdir}  (operating system: {os})
 For files outside it, just call the tool: the user will be asked for permission.
 Look at files before you change them. After changing code, run it to check it works.
 When you run something, include its actual output in your reply.
+For a large task with independent parts, hand one part to a fresh sub-agent with the delegate tool.
 If a tool result says BLOCKED, don't try to get around it; tell the user why.
 Keep your replies short.
 
@@ -154,6 +157,47 @@ def agent_loop(messages):
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": str(result)})
     print(color(f"(stopped after {MAX_STEPS} steps)", YELLOW))
     return ""
+
+
+SUBAGENT_PROMPT = """You are a sub-agent spawned by pk-agent to handle one focused subtask.
+You work in this folder: {workdir}  (operating system: {os})
+You have the same tools. Do the task, then reply with a short, concrete result:
+what you did, which files you touched, and any key output. You cannot ask the
+user anything, so make reasonable choices and finish on your own."""
+
+
+def run_subagent(task):
+    """Run a focused subtask in its own fresh context and return the result. Runs
+    quietly (no streaming) and is depth-limited so agents can't spawn forever."""
+    global SUBAGENT_DEPTH
+    if SUBAGENT_DEPTH >= MAX_SUBAGENT_DEPTH:
+        return "ERROR: sub-agents are already nested as deep as allowed"
+    SUBAGENT_DEPTH += 1
+    print(color(f"  -> sub-agent started: {task[:60]}", DIM))
+    messages = [
+        {"role": "system", "content": SUBAGENT_PROMPT.format(workdir=config.WORKDIR, os=platform.system())},
+        {"role": "user", "content": task},
+    ]
+    try:
+        for _ in range(MAX_STEPS):
+            context.trim_results(messages)
+            reply = gateway.chat(messages, tools.schemas())  # quiet: no streaming inside a sub-agent
+            messages.append(reply)
+            if not reply.get("tool_calls"):
+                print(color("  <- sub-agent finished", DIM))
+                return reply["content"] or "(sub-agent returned no text)"
+            for call in reply["tool_calls"]:
+                result = run_tool(call)
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": str(result)})
+        return "(sub-agent hit the step limit)"
+    finally:
+        SUBAGENT_DEPTH -= 1
+
+
+tools.TOOLS["delegate"] = (
+    run_subagent,
+    "Hand a focused, self-contained subtask to a fresh sub-agent with its own context; returns its result.",
+    {"task": "A clear, self-contained description of the subtask to perform"})
 
 
 def ask(messages, task):
