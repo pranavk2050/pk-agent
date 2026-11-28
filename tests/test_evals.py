@@ -39,6 +39,14 @@ class EvalHarnessTest(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertIn("agent error", result["note"])
 
+    def test_every_case_is_well_formed(self):
+        names = [c["name"] for c in cases.CASES]
+        self.assertEqual(len(names), len(set(names)), "duplicate case names")
+        for case in cases.CASES:
+            self.assertTrue(case.get("name"))
+            self.assertTrue(case.get("prompt"))
+            self.assertTrue(callable(case.get("check")))
+
 
 if __name__ == "__main__":
     unittest.main()
