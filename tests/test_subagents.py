@@ -79,6 +79,34 @@ class SubagentTest(unittest.TestCase):
     def test_parallel_rejects_non_list(self):
         self.assertIn("ERROR", agent.delegate_parallel("not a list"))
 
+    def test_parallel_respects_concurrency_cap(self):
+        # Cap at 2; a barrier of 2 lets exactly the capped number run together, so
+        # the observed peak proves the semaphore holds (it would be 4 without it).
+        saved_cap = agent._CONCURRENCY
+        agent._CONCURRENCY = threading.Semaphore(2)
+        peak = {"now": 0, "max": 0}
+        lock = threading.Lock()
+        gate = threading.Barrier(2, timeout=5)
+
+        def fake(messages, schemas, on_token=None):
+            with lock:
+                peak["now"] += 1
+                peak["max"] = max(peak["max"], peak["now"])
+            try:
+                gate.wait()
+            except threading.BrokenBarrierError:
+                pass
+            with lock:
+                peak["now"] -= 1
+            return {"role": "assistant", "content": "ok"}
+
+        gateway.chat = fake
+        try:
+            agent.delegate_parallel(["a", "b", "c", "d"])
+            self.assertEqual(peak["max"], 2)  # capped at 2, never all 4 at once
+        finally:
+            agent._CONCURRENCY = saved_cap
+
 
 if __name__ == "__main__":
     unittest.main()

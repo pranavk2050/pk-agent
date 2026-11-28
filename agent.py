@@ -32,6 +32,7 @@ import tools
 MAX_STEPS = 25  # a safety net so a confused model can't loop forever
 MAX_SUBAGENT_DEPTH = 2  # how deeply sub-agents may nest, so they can't recurse forever
 _SUBAGENT = threading.local()  # per-thread nesting depth: parallel sub-agents don't share it
+_CONCURRENCY = threading.Semaphore(config.MAX_CONCURRENCY)  # caps simultaneous sub-agent model calls
 SESSION_ID = None  # the file this conversation is saved to; set in main()
 
 
@@ -224,7 +225,8 @@ def delegate_parallel(tasks):
 
     def worker(index, task):
         _SUBAGENT.depth = parent_depth  # this thread starts where the parent is
-        results[index] = run_subagent(str(task))
+        with _CONCURRENCY:  # never hit the provider with more than the cap at once
+            results[index] = run_subagent(str(task))
 
     print(color(f"  -> running {len(tasks)} sub-agents in parallel", DIM))
     threads = [threading.Thread(target=worker, args=(i, t)) for i, t in enumerate(tasks)]

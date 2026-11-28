@@ -32,6 +32,10 @@ MODE = os.environ.get("MODE", "ask")           # ask | auto | read-only
 # "docker" runs each one in a throwaway container with no network (real isolation).
 SANDBOX = os.environ.get("SANDBOX", "local")   # local | docker
 
+# How many sub-agent model calls may run at once (delegate_parallel). Lower it on a
+# rate-limited free tier (e.g. 2); raise it where the provider allows concurrency.
+MAX_CONCURRENCY = max(1, int(os.environ.get("MAX_CONCURRENCY", "4")))
+
 # Context: once the conversation is bigger than CONTEXT_TOKENS, everything except
 # the last KEEP_TURNS turns is squeezed into a summary. (A turn = one task you
 # typed, plus everything the agent did for it.)

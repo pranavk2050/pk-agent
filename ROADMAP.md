@@ -49,8 +49,9 @@ gap between "good personal tool" and "safe, dependable personal tool."
   Anthropic API support with prompt caching (a large cost/latency win), and replace
   the 4-chars-per-token heuristic with a real tokenizer. *(`gateway.py`,
   `context.py`)*
-- **Concurrency cap.** A semaphore limiting simultaneous model calls so
-  `delegate_parallel` stops triggering rate-limit backoff. *(`agent.py`)*
+- **Concurrency cap.** ✅ **Implemented**: `MAX_CONCURRENCY` (a semaphore in
+  `agent.py`) bounds simultaneous sub-agent model calls so `delegate_parallel` won't
+  trigger rate-limit backoff; lower it to 2 on free tiers.
 - **Observability.** Structured JSON logs + OpenTelemetry spans around every model
   and tool call. *(`hooks.py`)*
 - **Eval gating.** Grow the eval set and run it as a nightly (keyed) CI job.

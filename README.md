@@ -160,11 +160,11 @@ conversation stays focused. `delegate_parallel` runs several at once (one thread
 each; they overlap because each mostly waits on the model). Nesting depth is
 tracked per thread and capped, so agents can't recurse forever.
 
-Note: running sub-agents in parallel fires several model requests at the same
-time, so on a rate-limited free tier the provider may throttle them and the
-backoff can cancel out the speedup. Parallelism pays off most on a provider that
-allows concurrency and for longer subtasks. (Claude Code's Task tool is the same
-idea, with managed parallelism.)
+Parallel runs fire several model requests at once, so `MAX_CONCURRENCY` (default 4)
+caps how many run simultaneously — lower it to `2` on a rate-limited free tier,
+where unbounded concurrency triggers throttling that cancels out the speedup.
+Parallelism pays off most on a provider that allows concurrency and for longer
+subtasks. (Claude Code's Task tool is the same idea, with managed parallelism.)
 
 ## MCP servers
 
