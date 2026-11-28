@@ -4,9 +4,13 @@ A tool is just a Python function. The model never runs anything itself: it asks
 for a tool by name, with arguments, and we run it. The sandbox has two rules:
   1. Every path is resolved inside WORKDIR, so "../" can never escape it.
   2. Shell commands run inside WORKDIR, with a timeout and without our API keys.
+
+Part of pk-agent · by Pranav Kulkarni.
 """
 
+import fnmatch
 import os
+import re
 import subprocess
 
 import config
@@ -67,14 +71,51 @@ def edit_file(path, old, new):
     return f"edited {path}"
 
 
-def list_files(path="."):
-    root = inside_sandbox(path)
+def files_under(root):
+    """Every file under root (a lone file yields just itself), skipping dot-folders."""
+    if os.path.isfile(root):
+        return [root]
     found = []
     for folder, subfolders, files in os.walk(root):
         subfolders[:] = [d for d in subfolders if not d.startswith(".")]  # skip .git, .venv
-        for name in files:
-            found.append(os.path.relpath(os.path.join(folder, name), config.WORKDIR))
+        found.extend(os.path.join(folder, name) for name in files)
+    return found
+
+
+def list_files(path="."):
+    root = inside_sandbox(path)
+    found = [os.path.relpath(f, config.WORKDIR) for f in files_under(root)]
     return "\n".join(sorted(found)[:200]) or "(empty folder)"
+
+
+def find_files(pattern, path="."):
+    """Find files whose name matches a glob pattern, like *.py or test_*.txt."""
+    root = inside_sandbox(path)
+    found = [os.path.relpath(f, config.WORKDIR) for f in files_under(root)
+             if fnmatch.fnmatch(os.path.basename(f), pattern)]
+    return "\n".join(sorted(found)[:200]) or f"(no files match {pattern})"
+
+
+def search_text(pattern, path="."):
+    """Search file contents for a regular expression, like grep. Returns file:line: text."""
+    root = inside_sandbox(path)
+    try:
+        regex = re.compile(pattern)
+    except re.error as error:
+        return f"ERROR: that search pattern is invalid: {error}"
+    hits = []
+    for file in files_under(root):
+        try:
+            with open(file, encoding="utf-8") as f:  # strict: binary files raise and are skipped
+                for number, line in enumerate(f, 1):
+                    if regex.search(line):
+                        rel = os.path.relpath(file, config.WORKDIR)
+                        hits.append(f"{rel}:{number}: {line.strip()[:200]}")
+                        if len(hits) >= 200:
+                            return "\n".join(hits) + "\n...(showing first 200 matches)"
+        except (OSError, UnicodeDecodeError):  # unreadable or not a text file
+            continue
+    return "\n".join(hits) or f"(no matches for {pattern})"
 
 # running commands
 def run_command(command):
@@ -108,6 +149,12 @@ TOOLS = {
                      "new": "The text to put in its place"}),
     "list_files":  (list_files, "List every file under a folder.",
                     {"path": "Folder path; use . for the project root"}),
+    "find_files":  (find_files, "Find files by name with a glob pattern like *.py.",
+                    {"pattern": "Glob pattern to match the file name, e.g. *.py",
+                     "path": "Folder to search under; use . for the project root"}),
+    "search_text": (search_text, "Search file contents for a regex (like grep).",
+                    {"pattern": "The regular expression to search for",
+                     "path": "File or folder to search; use . for the project root"}),
     "run_command": (run_command, "Run a shell command in the project folder (60s limit).",
                     {"command": "The command to run"}),
 }

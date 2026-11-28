@@ -10,6 +10,8 @@ limit). So we keep the recent past word for word and squeeze the older past:
 
 (Claude Code does the same: it auto-compacts when the context fills up, and you
 can run /compact yourself.)
+
+Part of pk-agent · by Pranav Kulkarni.
 """
 
 import json

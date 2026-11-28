@@ -6,6 +6,8 @@ conversation is sent to the model every turn.
 Long-term memory is a file. Claude Code reads CLAUDE.md when it starts; we read
 MEMORY.md from the project folder and put it in the system prompt. The
 `remember` tool lets the agent add a line to it for next time.
+
+Part of pk-agent · by Pranav Kulkarni.
 """
 
 import os

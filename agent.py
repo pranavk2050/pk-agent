@@ -7,6 +7,8 @@ Everything else (gateway, tools, guardrails, hooks, memory, context) plugs in he
 
 Run it:   python agent.py                  (chat)
           python agent.py "make hello.py"  (one task, then exit)
+
+pk-agent · by Pranav Kulkarni.
 """
 
 import json
@@ -20,12 +22,49 @@ import gateway
 import guardrails
 import hooks
 import memory
+import session
 import skills
 import tools
 
 MAX_STEPS = 25  # a safety net so a confused model can't loop forever
+SESSION_ID = None  # the file this conversation is saved to; set in main()
 
-SYSTEM_PROMPT = """You are mini-claude, a small coding agent.
+# ---- Colors & banner: a little branding and nicer terminal output. ----
+USE_COLOR = sys.stdout.isatty() and os.environ.get("NO_COLOR") is None
+CYAN, DIM, YELLOW, GREEN = "36", "2", "33", "32"
+
+
+def color(text, code):
+    return f"\033[{code}m{text}\033[0m" if USE_COLOR else text
+
+
+def enable_ansi():
+    """Make the terminal behave: UTF-8 output so a non-ASCII reply or command
+    output never crashes a print(), and (on Windows) virtual-terminal processing
+    switched on so the colors actually show."""
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+    if platform.system() == "Windows":
+        try:
+            import ctypes
+            handle = ctypes.windll.kernel32.GetStdHandle(-11)
+            ctypes.windll.kernel32.SetConsoleMode(handle, 7)
+        except Exception:
+            pass
+
+
+def banner():
+    lines = ["pk-agent", "Pranav Kulkarni's coding agent - pure Python, any model"]
+    width = max(len(line) for line in lines) + 2
+    rows = ["+" + "-" * width + "+"]
+    rows += ["| " + line.ljust(width - 1) + "|" for line in lines]
+    rows += ["+" + "-" * width + "+"]
+    return color("\n".join(rows), CYAN)
+
+
+SYSTEM_PROMPT = """You are pk-agent, a small coding agent built by Pranav Kulkarni.
 You work in this folder: {workdir}  (operating system: {os})
 For files outside it, just call the tool: the user will be asked for permission.
 Look at files before you change them. After changing code, run it to check it works.
@@ -64,13 +103,13 @@ def run_tool(call):
         args = json.loads(call["function"]["arguments"])
     except json.JSONDecodeError:
         return "ERROR: the arguments were not valid JSON"
-    print(f"  [{name}] {json.dumps(args)[:100]}")
+    print(color(f"  [{name}] {json.dumps(args)[:100]}", DIM))
 
     if name not in tools.TOOLS:
         return f"ERROR: there is no tool called {name}"
     reason = hooks.run_before(name, args) or guardrails.check(name, args)
     if reason:
-        print(f"  BLOCKED: {reason}")
+        print(color(f"  BLOCKED: {reason}", YELLOW))
         return f"BLOCKED: {reason}"
 
     function = tools.TOOLS[name][0]
@@ -80,7 +119,7 @@ def run_tool(call):
         result = f"ERROR: {type(error).__name__}: {error}"
     hooks.run_after(name, args, result)
     if name == "run_command":  # show what the command printed, not just that it ran
-        print("\n".join(f"    | {line}" for line in str(result).splitlines()[:20]))
+        print(color("\n".join(f"    | {line}" for line in str(result).splitlines()[:20]), DIM))
     return result
 
 
@@ -126,7 +165,13 @@ HELP = f"""commands:
   /mode {'|'.join(MODES)}
   /context                     how full the context budget is
   /compact                     summarise old turns now
-  /skills                      list skills; run one with /NAME what you want"""
+  /reset                       clear the conversation, keep your settings
+  /sessions                    list saved conversations
+  /resume [id]                 switch to a saved conversation (newest if no id)
+  /skills                      list skills; run one with /NAME what you want
+
+start-up flags:  pk-agent --continue      resume the most recent conversation
+                 pk-agent --resume <id>   resume a specific one"""
 
 
 def status():
@@ -137,11 +182,30 @@ def status():
 def slash_command(text, messages):
     """Change settings without a restart. With no value, a command just shows
     what is selected now."""
+    global SESSION_ID
     command, _, value = text.partition(" ")
     value = value.strip()
 
     if command == "/compact":
         context.compact(messages, force=True)
+        return
+    if command == "/reset":
+        del messages[1:]  # keep the system prompt, drop the conversation
+        print(color("conversation cleared", GREEN))
+        return
+    if command == "/sessions":
+        print(session.summary())
+        return
+    if command == "/resume":
+        target = value or session.latest_id()
+        loaded = session.load(target)
+        if not loaded:
+            print(color(f"no session '{target or '(none)'}' to resume", YELLOW))
+            return
+        messages[:] = loaded  # replace the conversation in place
+        SESSION_ID = target
+        turns = sum(1 for m in messages if m["role"] == "user")
+        print(color(f"resumed {target} ({turns} turns)", GREEN))
         return
     if command == "/context":
         print(f"~{context.estimate_tokens(messages):,} of {config.CONTEXT_TOKENS:,} tokens, "
@@ -176,17 +240,35 @@ def slash_command(text, messages):
 
 
 def main():
+    global SESSION_ID
+    enable_ansi()
     os.makedirs(config.WORKDIR, exist_ok=True)
+    SESSION_ID = session.new_id()
     messages = [{"role": "system", "content": system_prompt()}]
 
-    if len(sys.argv) > 1:  # one task from the command line, then exit
-        print(ask(messages, " ".join(sys.argv[1:])))
+    args = sys.argv[1:]
+    resumed = None  # --continue / --resume: pick a saved conversation back up
+    if args and args[0] in ("--continue", "-c"):
+        resumed, args = session.latest_id(), args[1:]
+    elif args and args[0] in ("--resume", "-r"):
+        resumed, args = (args[1] if len(args) > 1 else session.latest_id()), []
+    if resumed:
+        loaded = session.load(resumed)
+        if loaded:
+            messages, SESSION_ID = loaded, resumed
+            print(color(f"resumed session {resumed}", GREEN))
+        else:
+            print(color(f"no session '{resumed}' to resume; starting fresh", YELLOW))
+
+    if args:  # one task from the command line, then exit
+        print(ask(messages, " ".join(args)))
+        session.save(SESSION_ID, messages)
         return
 
-    print("mini-claude")
+    print(banner())
     print(status())
     print(f"sandbox: {config.WORKDIR}")
-    print("Type a task, /status, or /help for commands. 'exit' quits.")
+    print(color("Type a task, or /help for commands. 'exit' quits.", DIM))
     while True:
         try:
             text = input("\n> ").strip()
@@ -198,6 +280,7 @@ def main():
             slash_command(text, messages)
         elif text:
             print(ask(messages, text))
+        session.save(SESSION_ID, messages)  # keep the saved copy up to date
 
 
 if __name__ == "__main__":

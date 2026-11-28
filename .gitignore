@@ -1,4 +1,5 @@
 .env
 workspace/
+sessions/
 audit.log
 __pycache__/

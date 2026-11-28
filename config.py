@@ -2,6 +2,8 @@
 
 Everything comes from environment variables, or from a .env file sitting next
 to this one. A variable already set in your shell always wins over the file.
+
+Part of pk-agent · by Pranav Kulkarni.
 """
 
 import os

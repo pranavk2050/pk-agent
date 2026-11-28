@@ -16,6 +16,8 @@ with /<name>.
 
 (Claude Code does the same: skills are folders with a SKILL.md, and only their
 descriptions are loaded until one is used.)
+
+Part of pk-agent · by Pranav Kulkarni.
 """
 
 import os

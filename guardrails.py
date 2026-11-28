@@ -7,6 +7,8 @@ Three layers, checked in order:
        read-only  only reading tools may run
        ask        reading is free; anything that writes or runs asks you first
        auto       everything runs (still subject to layers 1 and 2)
+
+Part of pk-agent · by Pranav Kulkarni.
 """
 
 import re
@@ -14,7 +16,7 @@ import re
 import config
 import tools
 
-SAFE_TOOLS = {"read_file", "list_files", "remember", "use_skill"}
+SAFE_TOOLS = {"read_file", "list_files", "find_files", "search_text", "remember", "use_skill"}
 
 NEVER_ALLOWED = [
     r"\brm\s+-\w*r\w*f?\s+(/|~|\*)",  # rm -rf /   rm -rf ~   rm -rf *

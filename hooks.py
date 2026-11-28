@@ -6,6 +6,8 @@ reason; an "after_tool" hook sees the result (good for logs, formatters, alerts)
 
 (Claude Code does the same with shell commands configured in settings.json,
 on events like PreToolUse and PostToolUse.)
+
+Part of pk-agent · by Pranav Kulkarni.
 """
 
 import json

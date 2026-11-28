@@ -4,6 +4,8 @@ Groq, OpenRouter, NVIDIA and a local Ollama all accept the same OpenAI "chat
 completions" request. So switching provider changes only three things: the URL,
 the API key and the model name. The rest of mini-claude calls chat() and never
 knows who is answering on the other end.
+
+Part of pk-agent · by Pranav Kulkarni.
 """
 
 import json
@@ -31,7 +33,7 @@ def chat(messages, tools):
     """Send the whole conversation and return the model's next message."""
     base_url, key_variable, _ = PROVIDERS[config.PROVIDER]
     headers = {"Content-Type": "application/json",
-               "User-Agent": "mini-claude"}  # some gateways block Python's default one
+               "User-Agent": "pk-agent"}  # some gateways block Python's default one
     if key_variable:  # cloud providers need a key; a local Ollama doesn't
         api_key = os.environ.get(key_variable)
         if not api_key:
