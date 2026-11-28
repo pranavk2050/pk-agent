@@ -10,6 +10,7 @@ Part of pk-agent · by Pranav Kulkarni.
 """
 
 import asyncio
+import os
 import re
 import sys
 import threading
@@ -18,6 +19,9 @@ import config
 import guardrails
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
+# Colour of the input box border. Any prompt_toolkit colour: a name like
+# ansicyan/ansigreen/ansimagenta, or a hex like #ff8800. Set PK_TUI_BORDER to change.
+BORDER_COLOR = os.environ.get("PK_TUI_BORDER", "ansicyan")
 
 
 def run(on_submit, header=""):
@@ -26,6 +30,7 @@ def run(on_submit, header=""):
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import HSplit, Layout, Window
     from prompt_toolkit.layout.controls import FormattedTextControl
+    from prompt_toolkit.styles import Style
     from prompt_toolkit.widgets import Frame, TextArea
 
     state = {"busy": False, "confirm": None, "loop": None}
@@ -98,8 +103,9 @@ def run(on_submit, header=""):
     def _(event):
         event.app.exit()
 
+    style = Style.from_dict({"frame.border": f"fg:{BORDER_COLOR}"})
     app = Application(layout=Layout(root, focused_element=input_area),
-                      key_bindings=kb, full_screen=True)
+                      key_bindings=kb, full_screen=True, style=style)
 
     # Route approval prompts (ask mode) through the input box.
     def tui_confirm(question):
