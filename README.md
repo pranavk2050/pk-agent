@@ -223,6 +223,11 @@ Results depend on the model — a bigger/smarter one scores higher. That's the
 point: it's a number you can watch move when you change model or prompt. Add
 your own cases in `evals/cases.py`.
 
+The runner connects your MCP servers first, so a case can be graded on the agent
+actually using an MCP tool. A case that names a `requires` tool is skipped (not
+failed) when that server isn't configured — e.g. `mcp_fetch` grades the agent on
+calling the fetch MCP tool, and is skipped unless the fetch server is set up.
+
 ## What I changed from the original
 
 pk-agent is a fork of the [mini-claude](https://github.com/Srikanthdongalajsr/mini-claude)

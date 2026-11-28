@@ -39,6 +39,13 @@ class EvalHarnessTest(unittest.TestCase):
         self.assertFalse(result["passed"])
         self.assertIn("agent error", result["note"])
 
+    def test_case_requiring_missing_tool_is_skipped(self):
+        case = {"name": "needs_mcp", "requires": "mcp__absent__tool", "prompt": "p",
+                "check": lambda wd: True}
+        result = run_case(case, lambda prompt, wd: None)
+        self.assertTrue(result["skipped"])
+        self.assertFalse(result["passed"])
+
     def test_every_case_is_well_formed(self):
         names = [c["name"] for c in cases.CASES]
         self.assertEqual(len(names), len(set(names)), "duplicate case names")

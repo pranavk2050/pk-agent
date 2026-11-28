@@ -161,4 +161,13 @@ CASES = [
         "check": lambda wd: run_snippet(
             wd, "import flatten; print(flatten.flatten([[1,2],[3],[4,5]]))").strip() == "[1, 2, 3, 4, 5]",
     },
+    {
+        # Graded on the agent actually USING an MCP tool. Skipped automatically
+        # unless the fetch MCP server is configured in settings.json.
+        "name": "mcp_fetch",
+        "requires": "mcp__fetch__fetch",
+        "prompt": ("Use your mcp__fetch__fetch tool to download https://example.com, then save "
+                   "the page's text to page.txt in the project."),
+        "check": lambda wd: "Example Domain" in read(wd, "page.txt"),
+    },
 ]

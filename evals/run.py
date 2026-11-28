@@ -21,6 +21,8 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import config  # noqa: E402
+import mcp_client as mcp  # noqa: E402
+import tools  # noqa: E402
 
 
 def agent_solve(prompt, workdir):
@@ -33,7 +35,14 @@ def agent_solve(prompt, workdir):
 
 
 def run_case(case, solve):
-    """Seed the workspace, run the solver, run the check. Never raises."""
+    """Seed the workspace, run the solver, run the check. Never raises. A case can
+    name a tool it "requires" (e.g. an MCP tool); if that tool isn't loaded the
+    case is skipped rather than failed."""
+    required = case.get("requires")
+    if required and required not in tools.TOOLS:
+        return {"name": case["name"], "passed": False, "skipped": True,
+                "secs": 0.0, "note": f"needs {required} (not loaded)"}
+
     workdir = tempfile.mkdtemp(prefix="pkeval-")
     start = time.time()
     try:
@@ -43,14 +52,15 @@ def run_case(case, solve):
         try:
             solve(case["prompt"], workdir)
         except Exception as error:
-            return {"name": case["name"], "passed": False,
+            return {"name": case["name"], "passed": False, "skipped": False,
                     "secs": time.time() - start, "note": f"agent error: {error}"}
         try:
             passed = bool(case["check"](workdir))
             note = "" if passed else "check failed"
         except Exception as error:
             passed, note = False, f"check error: {error}"
-        return {"name": case["name"], "passed": passed, "secs": time.time() - start, "note": note}
+        return {"name": case["name"], "passed": passed, "skipped": False,
+                "secs": time.time() - start, "note": note}
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 
@@ -58,6 +68,9 @@ def run_case(case, solve):
 def main(only=None, solve=agent_solve):
     import gateway
     from evals.cases import CASES
+    report = mcp.load()  # make any configured MCP tools available to the cases
+    if report:
+        print("mcp:", "; ".join(report))
     cases = [c for c in CASES if not only or c["name"] in only]
     print(f"pk-agent eval - provider: {config.PROVIDER}  model: {gateway.model_name()}\n")
 
@@ -66,13 +79,17 @@ def main(only=None, solve=agent_solve):
         print(f"  running {case['name']} ...", flush=True)
         result = run_case(case, solve)
         results.append(result)
-        tag = "PASS" if result["passed"] else "FAIL"
+        tag = "SKIP" if result["skipped"] else ("PASS" if result["passed"] else "FAIL")
         note = f"  - {result['note']}" if result["note"] else ""
         print(f"[{tag}] {result['name']:<16} ({result['secs']:.1f}s){note}")
 
-    passed = sum(1 for r in results if r["passed"])
-    total = len(results) or 1
-    print(f"\nscore: {passed}/{len(results)} ({100 * passed // total}%)")
+    ran = [r for r in results if not r["skipped"]]
+    passed = sum(1 for r in ran if r["passed"])
+    skipped = len(results) - len(ran)
+    tail = f"  ({skipped} skipped)" if skipped else ""
+    print(f"\nscore: {passed}/{len(ran)} ({100 * passed // (len(ran) or 1)}%){tail}")
+    for client in mcp.CLIENTS:
+        client.close()
     return results
 
 
