@@ -36,11 +36,10 @@ or legal/operations — not something you can code).
 Worth doing **regardless** of whether pk-agent ever becomes multi-user. This is the
 gap between "good personal tool" and "safe, dependable personal tool."
 
-- **Prompt-injection defenses.** With web `fetch` + 40 MCP tools, tool output is
-  **untrusted input**: a fetched page or MCP result can carry instructions the
-  model follows. Tag provenance on tool results, and don't let fetched content
-  silently trigger high-risk tool calls. *(touches `agent.py:run_tool`, a new guard
-  beside `guardrails.py`)*
+- **Prompt-injection defenses.** ✅ **Implemented** (`injection.py`): MCP/web tool
+  output is fenced in an `UNTRUSTED` boundary (data, not instructions), and a taint
+  tripwire stops unattended `run_command` in auto mode once untrusted content is in
+  context. Still worth pairing with sandbox-by-default below.
 - **Sandbox by default + egress control.** Make `SANDBOX=docker` the default and
   add a network allowlist, so untrusted code can't reach the host or the internet
   freely. *(`tools.py:run_command`)*

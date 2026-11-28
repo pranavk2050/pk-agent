@@ -28,6 +28,8 @@ import tools  # noqa: E402
 def agent_solve(prompt, workdir):
     """The real solver: point the agent at the workspace and let it work."""
     import agent  # imported lazily so the harness can be tested without it
+    import injection
+    injection.reset()  # fresh workspace, fresh conversation: no taint carried over
     config.WORKDIR = os.path.realpath(workdir)
     config.MODE = "auto"
     messages = [{"role": "system", "content": agent.system_prompt()}]

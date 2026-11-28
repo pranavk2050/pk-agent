@@ -22,6 +22,7 @@ import os
 import re
 
 import config
+import injection
 import tools
 
 SAFE_TOOLS = {"read_file", "list_files", "find_files", "search_text", "remember", "use_skill"}
@@ -121,6 +122,13 @@ def check(name, args):
         if not confirm("Would you still like the agent to access it?"):
             return "that path is outside the project folder and the user said no"
         tools.APPROVED.add(full)  # yes once = yes for the rest of this session
+
+    # Injection tripwire: once untrusted web/MCP content is in the conversation,
+    # don't let the model run a shell command unattended in auto mode.
+    if (name == "run_command" and config.MODE == "auto"
+            and injection.tainted() and not any_rule("allow", name, args)):
+        if not confirm("Untrusted web/MCP content is in the conversation. Allow this shell command?"):
+            return "a shell command after untrusted content needs your confirmation"
 
     if name in SAFE_TOOLS or config.MODE == "auto" or any_rule("allow", name, args):
         return None
