@@ -1,5 +1,7 @@
 # pk-agent
 
+[![tests](https://github.com/pranavk2050/pk-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/pranavk2050/pk-agent/actions/workflows/tests.yml)
+
 **Pranav Kulkarni's coding agent — build your own Claude Code in plain Python.**
 
 No pip install, no framework: only the standard library. It works with **any
