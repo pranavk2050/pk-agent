@@ -25,7 +25,8 @@ import config
 import injection
 import tools
 
-SAFE_TOOLS = {"read_file", "list_files", "find_files", "search_text", "remember", "use_skill"}
+SAFE_TOOLS = {"read_file", "list_files", "find_files", "search_text", "read_document",
+              "remember", "use_skill"}
 
 NEVER_ALLOWED = [
     r"\brm\s+-\w*r\w*f?\s+(/|~|\*)",  # rm -rf /   rm -rf ~   rm -rf *

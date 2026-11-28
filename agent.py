@@ -19,6 +19,7 @@ import threading
 
 import config
 import context
+import documents
 import gateway
 import guardrails
 import hooks
@@ -115,6 +116,9 @@ tools.TOOLS["remember"] = (memory.remember, "Save a fact about this project for 
                            {"note": "The fact to remember, in one sentence"})
 tools.TOOLS["use_skill"] = (skills.use_skill, "Load a skill's full instructions.",
                             {"name": "The skill's name, from the list in your instructions"})
+tools.TOOLS["read_document"] = (documents.extract,
+                                "Read the text of a PDF, Word (.docx), Excel (.xlsx) or PowerPoint (.pptx) file.",
+                                {"path": "Path to the document, relative to the project"})
 
 
 def system_prompt():

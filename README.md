@@ -80,6 +80,7 @@ Conversations are saved automatically. Pick the last one back up with
 | `list_files` | List every file under a folder |
 | `find_files` | Find files by name with a glob like `*.py` |
 | `search_text` | Search file contents for a regex (like grep) |
+| `read_document` | Extract text from a PDF / Word / Excel / PowerPoint file |
 | `run_command` | Run a shell command (60s limit, sandboxed) |
 | `remember` | Save a fact to `MEMORY.md` for next session |
 | `use_skill` | Load a skill's full instructions |
@@ -247,6 +248,22 @@ actually using an MCP tool. A case that names a `requires` tool is skipped (not
 failed) when that server isn't configured — e.g. `mcp_fetch` grades the agent on
 calling the fetch MCP tool, and is skipped unless the fetch server is set up.
 
+## Documents (PDF, Word, Excel, PowerPoint)
+
+The `read_document` tool pulls text out of office files, so you can ask about them:
+
+```text
+> summarise report.docx
+> what totals are in data.xlsx?
+> read paper.pdf and list its key points
+```
+
+`.docx`, `.xlsx`, `.pptx` work with **no dependency** (they're ZIP + XML, read with
+the standard library). `.pdf` uses the small `pypdf` package — `pip install pypdf`;
+without it you get a clear message rather than garbage. Legacy binary `.doc/.xls/.ppt`
+aren't supported — save them as the modern format first. (`read_file` on a document
+redirects you here.)
+
 ## Vision (images)
 
 pk-agent can show an image to a **vision-capable model**. Put an image in the
@@ -306,6 +323,7 @@ sandbox) is theirs; these are the additions I made on top:
   container when Docker is available, falling back to a bare subprocess otherwise.
 - **Telemetry** — model/tool calls logged to `telemetry.jsonl` with timings; `/telemetry`.
 - **Vision** — `/image` shows a workspace image to a vision-capable model.
+- **Document reading** — `read_document` extracts text from PDF / Word / Excel / PowerPoint.
 - **Sub-agents** — `delegate` runs a focused subtask in its own context, and
   `delegate_parallel` runs several at once in threads.
 - **MCP client** — connect to Model Context Protocol servers and use their tools.

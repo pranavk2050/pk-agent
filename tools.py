@@ -47,8 +47,13 @@ def inside_sandbox(path):
         raise PermissionError(f"'{path}' is outside the sandbox")
     return resolve(path)
 
+DOC_EXTENSIONS = {".pdf", ".docx", ".xlsx", ".pptx", ".doc", ".xls", ".ppt"}
+
+
 #file tools
 def read_file(path):
+    if os.path.splitext(path)[1].lower() in DOC_EXTENSIONS:
+        return f"This is a document ({path}); use the read_document tool to read its text."
     with open(inside_sandbox(path), encoding="utf-8", errors="replace") as f:
         return f.read()[:MAX_OUTPUT]
 
