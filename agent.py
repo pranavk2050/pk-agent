@@ -38,6 +38,11 @@ def color(text, code):
     return f"\033[{code}m{text}\033[0m" if USE_COLOR else text
 
 
+def show(text):
+    """Print one streamed fragment: no newline, flushed so it shows up at once."""
+    print(text, end="", flush=True)
+
+
 def enable_ansi():
     """Make the terminal behave: UTF-8 output so a non-ASCII reply or command
     output never crashes a print(), and (on Windows) virtual-terminal processing
@@ -127,18 +132,19 @@ def agent_loop(messages):
     """Keep calling the model until it answers without asking for a tool."""
     for _ in range(MAX_STEPS):
         context.trim_results(messages)  # a long task can outgrow the budget too
-        reply = gateway.chat(messages, tools.schemas())
+        reply = gateway.chat(messages, tools.schemas(), on_token=show)
+        if reply.get("content"):
+            print()  # end the line the streamed text was written on
         messages.append(reply)
 
         if not reply.get("tool_calls"):
             return reply["content"]
-        if reply["content"]:
-            print(f"  {reply['content']}")
 
         for call in reply["tool_calls"]:
             result = run_tool(call)
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": str(result)})
-    return f"(stopped after {MAX_STEPS} steps)"
+    print(color(f"(stopped after {MAX_STEPS} steps)", YELLOW))
+    return ""
 
 
 def ask(messages, task):
@@ -151,10 +157,12 @@ def ask(messages, task):
         return agent_loop(messages)
     except KeyboardInterrupt:
         del messages[checkpoint:]
-        return "(interrupted)"
+        print(color("\n(interrupted)", YELLOW))
+        return ""
     except Exception as error:
         del messages[checkpoint:]
-        return f"(error: {error})"
+        print(color(f"\n(error: {error})", YELLOW))
+        return ""
 
 
 MODES = ("ask", "auto", "read-only")
@@ -218,7 +226,7 @@ def slash_command(text, messages):
         print(skills.summary())
         return
     if command[1:] in skills.find():  # /code-review app.py
-        print(ask(messages, skills.task(command[1:], value)))
+        ask(messages, skills.task(command[1:], value))
         return
     if command not in ("/status", "/provider", "/model", "/mode"):
         print(f"unknown command {command}\n{HELP}")
@@ -261,7 +269,7 @@ def main():
             print(color(f"no session '{resumed}' to resume; starting fresh", YELLOW))
 
     if args:  # one task from the command line, then exit
-        print(ask(messages, " ".join(args)))
+        ask(messages, " ".join(args))
         session.save(SESSION_ID, messages)
         return
 
@@ -279,7 +287,7 @@ def main():
         if text.startswith("/"):
             slash_command(text, messages)
         elif text:
-            print(ask(messages, text))
+            ask(messages, text)
         session.save(SESSION_ID, messages)  # keep the saved copy up to date
 
 

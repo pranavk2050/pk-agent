@@ -2,7 +2,7 @@
 
 Groq, OpenRouter, NVIDIA and a local Ollama all accept the same OpenAI "chat
 completions" request. So switching provider changes only three things: the URL,
-the API key and the model name. The rest of mini-claude calls chat() and never
+the API key and the model name. The rest of pk-agent calls chat() and never
 knows who is answering on the other end.
 
 Part of pk-agent · by Pranav Kulkarni.
@@ -29,8 +29,13 @@ def model_name():
     return config.MODEL or PROVIDERS[config.PROVIDER][2]
 
 
-def chat(messages, tools):
-    """Send the whole conversation and return the model's next message."""
+def chat(messages, tools, on_token=None):
+    """Send the whole conversation and return the model's next message.
+
+    Pass on_token to stream the reply: it's read fragment by fragment and
+    on_token(text) is called with each one as it lands, so the user watches it
+    typed out live. Without it we wait for the whole reply (the quiet summary call).
+    """
     base_url, key_variable, _ = PROVIDERS[config.PROVIDER]
     headers = {"Content-Type": "application/json",
                "User-Agent": "pk-agent"}  # some gateways block Python's default one
@@ -43,13 +48,17 @@ def chat(messages, tools):
     body = {"model": model_name(), "messages": messages}
     if tools:  # some providers reject an empty tools list
         body["tools"] = tools
+    if on_token is not None:
+        body["stream"] = True
     request = urllib.request.Request(base_url + "/chat/completions",
                                      data=json.dumps(body).encode(), headers=headers)
 
     for attempt in range(5):
         try:
             with urllib.request.urlopen(request, timeout=300) as response:
-                return clean(json.load(response)["choices"][0]["message"])
+                if on_token is None:
+                    return clean(json.load(response)["choices"][0]["message"])
+                return read_stream(response, on_token)
         except urllib.error.HTTPError as error:
             if error.code in (429, 500, 502, 503) and attempt < 4:
                 time.sleep(wait_time(error, attempt))
@@ -93,4 +102,51 @@ def clean(message):
                 "type": "function",
                 "function": {"name": call["function"]["name"], "arguments": arguments},
             })
+    return reply
+
+
+def read_stream(response, on_token):
+    """Read a streaming (server-sent events) reply: print each text fragment as it
+    lands, then reassemble the final message exactly like clean() would.
+
+    The reply comes as lines of `data: {json}`, ending with `data: [DONE]`. Text
+    arrives in the delta's "content"; a tool call arrives split across several
+    deltas (its name once, then its arguments a few characters at a time), tied
+    together by an "index", so we collect the pieces per index.
+    """
+    content = ""
+    calls = {}  # index -> {"id", "name", "arguments"}
+    for raw in response:
+        line = raw.decode("utf-8", errors="replace").strip()
+        if not line.startswith("data:"):
+            continue
+        payload = line[len("data:"):].strip()
+        if payload == "[DONE]":
+            break
+        try:
+            delta = json.loads(payload)["choices"][0]["delta"]
+        except (json.JSONDecodeError, KeyError, IndexError):
+            continue
+        if delta.get("content"):
+            content += delta["content"]
+            on_token(delta["content"])
+        for fragment in delta.get("tool_calls") or []:
+            slot = calls.setdefault(fragment.get("index", 0),
+                                    {"id": "", "name": "", "arguments": ""})
+            if fragment.get("id"):
+                slot["id"] = fragment["id"]
+            function = fragment.get("function") or {}
+            if function.get("name"):
+                slot["name"] = function["name"]
+            arguments = function.get("arguments")
+            if arguments:  # usually a string fragment; a few providers send a dict
+                slot["arguments"] += arguments if isinstance(arguments, str) else json.dumps(arguments)
+
+    reply = {"role": "assistant", "content": content}
+    if calls:
+        reply["tool_calls"] = [
+            {"id": slot["id"] or f"call_{index}", "type": "function",
+             "function": {"name": slot["name"], "arguments": slot["arguments"] or "{}"}}
+            for index, slot in sorted(calls.items())
+        ]
     return reply

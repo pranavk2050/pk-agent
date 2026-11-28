@@ -90,7 +90,7 @@ always allowed — they run even in read-only mode and never ask for approval.
 | `MEMORY.md` | CLAUDE.md files at user, project and folder level |
 | Summary of old turns + trimmed tool outputs (`context.py`) | Auto-compaction + `/compact` |
 | `skills/*/SKILL.md` + `use_skill` tool | Skills, plus bundled scripts and plugins |
-| One agent | Sub-agents, MCP servers, streaming, prompt caching, resumable sessions |
+| One agent, streaming replies, save/resume sessions | Sub-agents, MCP servers, prompt caching, background tasks, checkpoints |
 
 ## Notes
 
