@@ -276,6 +276,11 @@ See the full history: `git log` (commits are grouped by feature).
 - Colors use ANSI and auto-disable when output isn't a terminal or when
   `NO_COLOR` is set.
 
+## Roadmap
+
+What it would take to go from this single-user tool to a production-grade,
+multi-tenant application — an honest, phased map — is in [ROADMAP.md](ROADMAP.md).
+
 ---
 
 *pk-agent · by Pranav Kulkarni. Forked and extended from the mini-claude teaching project.*
