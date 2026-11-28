@@ -25,6 +25,11 @@
       "git": {
         "command": "python",
         "args": ["-m", "mcp_server_git", "--repository", "."]
+      },
+      "memory": {
+        "command": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-memory"],
+        "env": {"MEMORY_FILE_PATH": "./workspace/memory.jsonl"}
       }
     }
   }

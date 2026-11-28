@@ -180,9 +180,13 @@ Node servers run via `npx` (no install). Python servers need a one-time
 pip install mcp-server-fetch mcp-server-git
 ```
 
-Verified end-to-end against three real servers: `@modelcontextprotocol/server-filesystem`
-(16 tools), `mcp-server-git` (14 tools — `git_status`, `git_log`, `git_diff`, ...),
-and `mcp-server-fetch` (fetches a URL as markdown).
+A server can take an `env` block (e.g. the memory server's `MEMORY_FILE_PATH`, or
+an API token for a server that needs one).
+
+Verified end-to-end against four real servers: `server-filesystem` (16 tools),
+`mcp-server-git` (14 tools — `git_status`, `git_log`, `git_diff`, ...),
+`mcp-server-fetch` (a URL → markdown), and `server-memory` (9 tools — a
+knowledge graph via `create_entities`, `read_graph`, `search_nodes`).
 
 ## Tests
 
