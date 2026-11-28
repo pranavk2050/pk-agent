@@ -26,7 +26,7 @@ def run(on_submit, header=""):
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import HSplit, Layout, Window
     from prompt_toolkit.layout.controls import FormattedTextControl
-    from prompt_toolkit.widgets import TextArea
+    from prompt_toolkit.widgets import Frame, TextArea
 
     state = {"busy": False, "confirm": None, "loop": None}
 
@@ -83,10 +83,11 @@ def run(on_submit, header=""):
         flag = " · (working...)" if state["busy"] else ""
         return f" {config.MODE} mode · {config.PROVIDER}{flag} · Ctrl-C to quit"
 
+    # The input is a bordered box docked at the bottom: you type between its two
+    # lines, and the output pane above stays fixed (no scrolling while you type).
     root = HSplit([
         output,
-        Window(height=1, char="─"),
-        input_area,
+        Frame(input_area),
         Window(height=1, content=FormattedTextControl(status_text), style="reverse"),
     ])
 
