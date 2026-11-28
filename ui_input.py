@@ -25,19 +25,28 @@ def _session():
 
 
 def read(fallback_prompt="\n> "):
-    """Read one line. A pinned two-line framed box on a real terminal with
-    prompt_toolkit; plain input() otherwise (no TTY, or library missing)."""
+    """Read one line. On a real terminal with prompt_toolkit: a rule, a `>` prompt,
+    and a pinned status line at the very bottom (like Claude Code's input area).
+    Falls back to plain input() with no TTY or without the library."""
     if not sys.stdin.isatty():
         return input(fallback_prompt)
     try:
         from prompt_toolkit.patch_stdout import patch_stdout
         from prompt_toolkit.formatted_text import ANSI
+        from prompt_toolkit.styles import Style
     except ImportError:
         return input(fallback_prompt)
 
+    import config  # read live so /mode and /provider updates show in the status line
+
     width = max(24, shutil.get_terminal_size((80, 24)).columns)
-    top = "╭─ pk-agent " + "─" * max(1, width - 13) + "╮"
-    # two lines: the cyan top border, then "│ ›" on the editable line
-    message = ANSI(f"\n\x1b[36m{top}\x1b[0m\n\x1b[36m│\x1b[0m \x1b[1;36m›\x1b[0m ")
+    rule = "─" * width
+    message = ANSI(f"\n\x1b[2m{rule}\x1b[0m\n\x1b[1;36m›\x1b[0m ")
+
+    def toolbar():
+        return ANSI(f" \x1b[33m{config.MODE} mode\x1b[0m · {config.PROVIDER} · "
+                    "/help for commands · 'exit' to quit")
+
+    style = Style.from_dict({"bottom-toolbar": "noreverse bg:default fg:default"})
     with patch_stdout():
-        return _session().prompt(message)
+        return _session().prompt(message, bottom_toolbar=toolbar, style=style)
