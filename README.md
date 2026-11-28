@@ -99,6 +99,11 @@ SANDBOX=docker python agent.py
 First run pulls `python:3.12-slim` (override with `SANDBOX_IMAGE`). If Docker
 isn't available, pk-agent tells you instead of silently running unsandboxed.
 
+Caveat: commands run as root inside the container, so a file a *command* writes
+may be owned by root and unreadable by the local `read_file`/`edit_file` tools
+(which run as you). In practice, have the agent create files with `write_file`
+and use the sandbox for *running* things.
+
 ## Permission rules
 
 Instead of answering `y` to the same call over and over, give pk-agent standing
