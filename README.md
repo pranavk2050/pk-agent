@@ -69,10 +69,24 @@ Point it at another folder with `WORKDIR=/path/to/project`.
 > exit
 ```
 
-To run one task and exit: `python agent.py "add a test for fib.py"`
+## Command line
 
-Conversations are saved automatically. Pick the last one back up with
-`python agent.py --continue` (or `--resume <id>`), then keep chatting.
+The CLI follows Claude Code's conventions (`pk-agent --help` lists everything):
+
+```bash
+pk-agent "explain this project"      # interactive, seeded with the query
+pk-agent -p "add a test for fib.py"  # print the reply and exit (headless)
+cat logs.txt | pk-agent -p "explain" # process piped input
+pk-agent -c                          # continue the most recent conversation
+pk-agent -r auth-work                # resume a session by id (picker if omitted)
+pk-agent --model llama-3.3-70b-versatile --provider groq
+pk-agent --mode auto                 # start in a permission mode
+pk-agent --tui                       # full-screen UI, input docked at the bottom
+pk-agent --bare                      # skip MCP servers for a fast start
+pk-agent -v | --version              # version
+```
+
+Conversations are saved automatically — `pk-agent -c` / `-r <id>` picks one back up.
 
 ## Tools the agent can call
 
@@ -347,6 +361,9 @@ sandbox) is theirs; these are the additions I made on top:
   (`pip install prompt_toolkit`); falls back to a plain prompt without it.
   `pk-agent --tui` runs a full-screen UI with the input docked at the bottom and
   replies streaming in above it (experimental).
+- **Claude-Code-style CLI** — argparse-based flags (`-p`/`--print`, `--model`,
+  `--provider`, `--mode`, `-c`/`-r`, `--bare`, `--tui`, `-v`, `-h`), piped-stdin
+  support, and `pk-agent "query"` seeding an interactive session.
 - **Sub-agents** — `delegate` runs a focused subtask in its own context, and
   `delegate_parallel` runs several at once in threads.
 - **MCP client** — connect to Model Context Protocol servers and use their tools.

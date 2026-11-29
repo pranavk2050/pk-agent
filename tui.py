@@ -24,7 +24,7 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 BORDER_COLOR = os.environ.get("PK_TUI_BORDER", "ansicyan")
 
 
-def run(on_submit, header=""):
+def run(on_submit, header="", initial=""):
     from prompt_toolkit import Application
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import HSplit, Layout, Window
@@ -84,6 +84,12 @@ def run(on_submit, header=""):
             if state["loop"]:
                 state["loop"].call_soon_threadsafe(app.invalidate)
 
+    def submit(text):
+        follow[0] = True  # track the reply as it streams in
+        append(f"› {text}\n")
+        state["busy"] = True
+        threading.Thread(target=worker, args=(text,), daemon=True).start()
+
     def accept(buff):
         text = buff.text
         if state["confirm"] is not None:  # we're waiting for a y/n answer
@@ -97,10 +103,7 @@ def run(on_submit, header=""):
         if text.strip() in ("exit", "quit"):
             app.exit()
             return False
-        follow[0] = True  # track the reply as it streams in
-        append(f"› {text}\n")
-        state["busy"] = True
-        threading.Thread(target=worker, args=(text,), daemon=True).start()
+        submit(text)
         return False  # clear the input line
 
     input_area = TextArea(height=1, prompt="› ", multiline=False, accept_handler=accept)
@@ -160,6 +163,8 @@ def run(on_submit, header=""):
 
     def pre_run():
         state["loop"] = asyncio.get_event_loop()
+        if initial:  # seed the session with an initial prompt from the command line
+            state["loop"].call_soon(lambda: submit(initial))
 
     saved_confirm = guardrails.confirm
     guardrails.confirm = tui_confirm

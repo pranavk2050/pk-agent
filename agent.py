@@ -11,6 +11,7 @@ Run it:   python agent.py                  (chat)
 pk-agent · by Pranav Kulkarni.
 """
 
+import argparse
 import copy
 import json
 import os
@@ -38,6 +39,7 @@ import tools
 import ui_input
 import vision
 
+VERSION = "0.3.0"
 MAX_STEPS = 25  # a safety net so a confused model can't loop forever
 MAX_SUBAGENT_DEPTH = 2  # how deeply sub-agents may nest, so they can't recurse forever
 _SUBAGENT = threading.local()  # per-thread nesting depth: parallel sub-agents don't share it
@@ -345,8 +347,10 @@ HELP = f"""commands:
   /skills                      list skills; run one with /NAME what you want
   /NAME [args]                 run a custom command from commands/NAME.md
 
-start-up flags:  pk-agent --continue      resume the most recent conversation
-                 pk-agent --resume <id>   resume a specific one"""
+start-up:  pk-agent "query"         interactive, seeded with the query
+           pk-agent -p "query"      print the reply and exit (reads piped stdin too)
+           --model NAME · --provider P · --mode M · --tui · --bare
+           -c/--continue · -r/--resume [id] · -v/--version · -h/--help"""
 
 
 def status():
@@ -455,23 +459,51 @@ def slash_command(text, messages):
     print(status())
 
 
+def build_parser():
+    """The command line, in the shape of Claude Code's: a query plus flags."""
+    parser = argparse.ArgumentParser(
+        prog="pk-agent",
+        description="pk-agent - Pranav Kulkarni's coding agent, in plain Python against any provider.",
+        epilog="With a QUERY and no -p, pk-agent starts an interactive session seeded with it. "
+               "Inside a session, type /help.")
+    parser.add_argument("query", nargs="*", help="initial prompt (interactive unless -p)")
+    parser.add_argument("-p", "--print", dest="headless", action="store_true",
+                        help="print the reply and exit; also reads piped stdin")
+    parser.add_argument("--provider", choices=list(gateway.PROVIDERS), help="provider to use")
+    parser.add_argument("--model", metavar="NAME", help="model to use")
+    parser.add_argument("--mode", choices=MODES, help="permission mode")
+    parser.add_argument("-c", "--continue", dest="cont", action="store_true",
+                        help="resume the most recent conversation")
+    parser.add_argument("-r", "--resume", nargs="?", const="", metavar="ID",
+                        help="resume a session by id (newest if omitted)")
+    parser.add_argument("--tui", action="store_true",
+                        help="full-screen UI with the input docked at the bottom")
+    parser.add_argument("--bare", action="store_true", help="skip MCP servers for a fast start")
+    parser.add_argument("-v", "--version", action="version", version=f"pk-agent {VERSION}")
+    return parser
+
+
 def main():
     global SESSION_ID
     enable_ansi()
+    args = build_parser().parse_args()
+    if args.provider:
+        config.PROVIDER, config.MODEL = args.provider, None  # new provider -> its default model
+    if args.model:
+        config.MODEL = args.model
+    if args.mode:
+        config.MODE = args.mode
+
     os.makedirs(config.WORKDIR, exist_ok=True)
-    mcp_report = mcp.load()  # connect to any MCP servers in settings.json (no-op if none)
+    mcp_report = [] if args.bare else mcp.load()  # --bare: skip MCP for a fast start
     SESSION_ID = session.new_id()
     messages = [{"role": "system", "content": system_prompt()}]
 
-    args = sys.argv[1:]
-    use_tui = "--tui" in args  # full-screen UI with the input docked at the bottom
-    if use_tui:
-        args = [a for a in args if a != "--tui"]
-    resumed = None  # --continue / --resume: pick a saved conversation back up
-    if args and args[0] in ("--continue", "-c"):
-        resumed, args = session.latest_id(), args[1:]
-    elif args and args[0] in ("--resume", "-r"):
-        resumed, args = (args[1] if len(args) > 1 else session.latest_id()), []
+    resumed = None  # -c/--continue or -r/--resume: pick a saved conversation back up
+    if args.cont:
+        resumed = session.latest_id()
+    elif args.resume is not None:
+        resumed = args.resume or session.latest_id()
     if resumed:
         loaded = session.load(resumed)
         if loaded:
@@ -480,32 +512,40 @@ def main():
         else:
             print(color(f"no session '{resumed}' to resume; starting fresh", YELLOW))
 
-    if args:  # one task from the command line, then exit
-        ask(messages, " ".join(args))
+    query = " ".join(args.query)
+
+    def dispatch(text):
+        if text.startswith("/"):
+            slash_command(text, messages)
+        elif text:
+            ask(messages, text)
         session.save(SESSION_ID, messages)
+
+    def shutdown():
         background.shutdown()
         for client in mcp.CLIENTS:
             client.close()
+
+    if args.headless:  # -p: run once and exit; fold in piped stdin as context
+        if not sys.stdin.isatty():
+            piped = sys.stdin.read().strip()
+            if piped:
+                query = f"{query}\n\n{piped}" if query else piped
+        if query:
+            dispatch(query)
+        else:
+            print('nothing to do; pass a query, e.g. pk-agent -p "explain agent.py"')
+        shutdown()
         return
 
-    if use_tui:  # full-screen UI: input docked at the bottom, output scrolls above
+    if args.tui:  # full-screen UI: input docked at the bottom, output scrolls above
         import tui
-
-        def on_submit(text):
-            if text.startswith("/"):
-                slash_command(text, messages)
-            elif text:
-                ask(messages, text)
-            session.save(SESSION_ID, messages)
-
         header = f"{banner()}\n{status()}\nsandbox: {config.WORKDIR}\n"
         if mcp_report:
             header += "mcp: " + "; ".join(mcp_report) + "\n"
         header += "Type a task, or /help for commands. Ctrl-C to quit.\n"
-        tui.run(on_submit, header)
-        background.shutdown()
-        for client in mcp.CLIENTS:
-            client.close()
+        tui.run(dispatch, header, initial=query)
+        shutdown()
         return
 
     print(banner())
@@ -514,6 +554,8 @@ def main():
     if mcp_report:
         print(color("mcp: " + "; ".join(mcp_report), DIM))
     print(color("Type a task, or /help for commands. 'exit' quits.", DIM))
+    if query:  # seed the interactive session with the initial prompt
+        dispatch(query)
     while True:
         try:
             text = ui_input.read(color("\n> ", PROMPT)).strip()
@@ -521,14 +563,8 @@ def main():
             break
         if text in ("exit", "quit"):
             break
-        if text.startswith("/"):
-            slash_command(text, messages)
-        elif text:
-            ask(messages, text)
-        session.save(SESSION_ID, messages)  # keep the saved copy up to date
-    background.shutdown()  # loop ended: stop background jobs and MCP servers
-    for client in mcp.CLIENTS:
-        client.close()
+        dispatch(text)
+    shutdown()  # loop ended: stop background jobs and MCP servers
 
 
 if __name__ == "__main__":
