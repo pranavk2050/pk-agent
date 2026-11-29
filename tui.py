@@ -26,35 +26,42 @@ BORDER_COLOR = os.environ.get("PK_TUI_BORDER", "ansicyan")
 
 def run(on_submit, header=""):
     from prompt_toolkit import Application
-    from prompt_toolkit.document import Document
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import HSplit, Layout, Window
     from prompt_toolkit.layout.controls import FormattedTextControl
-    from prompt_toolkit.lexers import Lexer
     from prompt_toolkit.styles import Style
     from prompt_toolkit.widgets import Frame, TextArea
 
     state = {"busy": False, "confirm": None, "loop": None}
 
-    class TurnLexer(Lexer):
-        """Colour each line by its prefix so questions and answers stand apart."""
-        def lex_document(self, document):
-            def get_line(i):
-                line = document.lines[i]
-                if line.startswith("› "):
-                    return [("class:user", line)]
-                if line.startswith(("  [", "  BLOCKED", "    |", "  ->", "  <-")):
-                    return [("class:tool", line)]
-                return [("class:assistant", line)]
-            return get_line
+    # Scrollable, coloured output. A cursor-less FormattedTextControl window (not a
+    # TextArea, which snaps back to its cursor) so you can actually scroll up.
+    lines = []           # completed lines
+    partial = [""]       # the current, still-incomplete line (live streaming)
+    follow = [True]      # stick to the bottom until the user scrolls up
 
-    output = TextArea(text=_ANSI.sub("", header), read_only=True, scrollbar=True,
-                      wrap_lines=True, focusable=False, lexer=TurnLexer())
+    def _style(line):
+        if line.startswith("› "):
+            return "class:user"
+        if line.startswith(("  [", "  BLOCKED", "    |", "  ->", "  <-")):
+            return "class:tool"
+        return "class:assistant"
+
+    def get_fragments():
+        shown = lines + ([partial[0]] if partial[0] else [])
+        return [(_style(line), line + "\n") for line in shown]
+
+    output_window = Window(content=FormattedTextControl(get_fragments, focusable=False),
+                           wrap_lines=True, always_hide_cursor=True)
 
     def append(text):
-        text = _ANSI.sub("", text)
-        new = output.text + text
-        output.buffer.set_document(Document(new, len(new)), bypass_readonly=True)
+        pieces = (partial[0] + _ANSI.sub("", text)).split("\n")
+        partial[0] = pieces.pop()
+        lines.extend(pieces)
+        if follow[0]:
+            output_window.vertical_scroll = 10 ** 9  # clamped to the bottom on render
+
+    append(header)
 
     class Writer:
         def write(self, text):
@@ -90,6 +97,7 @@ def run(on_submit, header=""):
         if text.strip() in ("exit", "quit"):
             app.exit()
             return False
+        follow[0] = True  # track the reply as it streams in
         append(f"› {text}\n")
         state["busy"] = True
         threading.Thread(target=worker, args=(text,), daemon=True).start()
@@ -104,7 +112,7 @@ def run(on_submit, header=""):
     # The input is a bordered box docked at the bottom: you type between its two
     # lines, and the output pane above stays fixed (no scrolling while you type).
     root = HSplit([
-        output,
+        output_window,
         Frame(input_area),
         Window(height=1, content=FormattedTextControl(status_text), style="reverse"),
     ])
@@ -117,12 +125,18 @@ def run(on_submit, header=""):
         event.app.exit()
 
     @kb.add("pageup")
-    def _(event):  # scroll the output pane up (input keeps focus)
-        output.window.vertical_scroll = max(0, output.window.vertical_scroll - 10)
+    def _(event):  # scroll the output pane up; stop auto-following the bottom
+        follow[0] = False
+        output_window.vertical_scroll = max(0, output_window.vertical_scroll - 10)
 
     @kb.add("pagedown")
     def _(event):
-        output.window.vertical_scroll += 10
+        output_window.vertical_scroll += 10
+
+    @kb.add("end")
+    def _(event):  # jump back to the live bottom and resume following
+        follow[0] = True
+        output_window.vertical_scroll = 10 ** 9
 
     style = Style.from_dict({
         "frame.border": f"fg:{BORDER_COLOR}",
