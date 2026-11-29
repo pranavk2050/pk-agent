@@ -5,8 +5,12 @@ Opt-in with `pk-agent --tui`; needs a real terminal and prompt_toolkit. The agen
 runs in a worker thread so the UI stays responsive, and everything it prints is
 redirected into the scrolling output pane and coloured by role (your questions,
 the agent's replies, tool lines). Approval prompts (ask mode) are answered in the
-same input box. Scroll with the mouse wheel or PageUp/PageDown; End jumps to the
-bottom.
+same input box.
+
+Like Claude Code: type `/` for a command menu, Shift+Tab cycles the permission
+mode, a spinner shows while the agent works, Alt+Enter adds a newline (Enter
+submits), Esc stops a running reply. Scroll with the wheel or PageUp/PageDown; End
+jumps to the bottom.
 
 Part of pk-agent · by Pranav Kulkarni.
 """
@@ -21,31 +25,37 @@ import config
 import guardrails
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
+SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 # Colour of the input box border. Any prompt_toolkit colour: a name like
 # ansicyan/ansigreen/ansimagenta, or a hex like #ff8800. Set PK_TUI_BORDER to change.
 BORDER_COLOR = os.environ.get("PK_TUI_BORDER", "ansicyan")
 
 
-def run(on_submit, header="", initial=""):
+def run(on_submit, header="", initial="", commands=None, modes=("ask", "auto", "read-only"),
+        interrupt=None):
     from prompt_toolkit import Application
+    from prompt_toolkit.completion import Completer, Completion
+    from prompt_toolkit.filters import has_completions, has_focus
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import HSplit, Layout, Window
     from prompt_toolkit.layout.controls import FormattedTextControl
+    from prompt_toolkit.layout.dimension import Dimension
     from prompt_toolkit.styles import Style
     from prompt_toolkit.widgets import Frame, TextArea
 
-    state = {"busy": False, "confirm": None, "loop": None}
+    import gateway
 
-    # Scrollable, coloured output. A cursor-less FormattedTextControl window (not a
-    # TextArea, which snaps back to its cursor) so you can actually scroll up.
-    lines = []           # completed lines
-    partial = [""]       # the current, still-incomplete line (live streaming)
-    follow = [True]      # stick to the bottom until the user scrolls up
+    state = {"busy": False, "confirm": None, "loop": None, "spin": 0}
+
+    # --- scrollable, colour-coded output (cursor-less, so it scrolls freely) ---
+    lines = []
+    partial = [""]
+    follow = [True]
 
     def _style(line):
         if line.startswith("› "):
             return "class:user"
-        if line.startswith(("  [", "  BLOCKED", "    |", "  ->", "  <-")):
+        if line.startswith(("  [", "  BLOCKED", "    |", "  ->", "  <-", "  (")):
             return "class:tool"
         return "class:assistant"
 
@@ -57,7 +67,6 @@ def run(on_submit, header="", initial=""):
                            wrap_lines=True, always_hide_cursor=True)
 
     def max_scroll():
-        """The real bottom scroll offset, from the last render (0 before first render)."""
         info = output_window.render_info
         if not info:
             return 0
@@ -69,7 +78,7 @@ def run(on_submit, header="", initial=""):
         partial[0] = pieces.pop()
         lines.extend(pieces)
         if follow[0]:
-            output_window.vertical_scroll = max_scroll()  # a real value, so scroll-up works
+            output_window.vertical_scroll = max_scroll()
 
     append(header)
 
@@ -95,35 +104,32 @@ def run(on_submit, header="", initial=""):
                 state["loop"].call_soon_threadsafe(app.invalidate)
 
     def submit(text):
-        follow[0] = True  # track the reply as it streams in
+        follow[0] = True
         append(f"› {text}\n")
         state["busy"] = True
         threading.Thread(target=worker, args=(text,), daemon=True).start()
 
-    def accept(buff):
-        text = buff.text
-        if state["confirm"] is not None:  # we're waiting for a y/n answer
-            answer, event = state["confirm"]
-            answer["value"] = text.strip().lower() in ("y", "yes")
-            state["confirm"] = None
-            event.set()
-            return False
-        if state["busy"] or not text.strip():
-            return False  # ignore input while the agent is working
-        if text.strip() in ("exit", "quit"):
-            app.exit()
-            return False
-        submit(text)
-        return False  # clear the input line
+    # --- input box: multiline, with slash-command autocomplete ---
+    class SlashCompleter(Completer):
+        def get_completions(self, document, complete_event):
+            text = document.text_before_cursor
+            if not text.startswith("/") or "\n" in text:
+                return
+            for name in (commands() if commands else []):
+                if name.startswith(text):
+                    yield Completion(name, start_position=-len(text))
 
-    input_area = TextArea(height=1, prompt="› ", multiline=False, accept_handler=accept)
+    input_area = TextArea(prompt="› ", multiline=True, completer=SlashCompleter(),
+                          complete_while_typing=True, height=Dimension(min=1, max=8))
 
     def status_text():
-        flag = " · (working...)" if state["busy"] else ""
-        return f" {config.MODE} mode · {config.PROVIDER}{flag} · Ctrl-C to quit"
+        if state["busy"]:
+            tail = f"{SPINNER[state['spin']]} working · Esc to stop"
+        else:
+            tail = "type a message, / for commands"
+        return (f" {config.MODE} mode (shift+tab) · {config.PROVIDER}:{gateway.model_name()}"
+                f" · {tail} · Ctrl-C quit")
 
-    # The input is a bordered box docked at the bottom: you type between its two
-    # lines, and the output pane above stays fixed (no scrolling while you type).
     root = HSplit([
         output_window,
         Frame(input_area),
@@ -137,8 +143,46 @@ def run(on_submit, header="", initial=""):
     def _(event):
         event.app.exit()
 
+    @kb.add("enter", filter=has_focus(input_area) & ~has_completions)
+    def _(event):
+        buff = input_area.buffer
+        text = buff.text
+        if state["confirm"] is not None:  # answering a y/n approval
+            answer, done = state["confirm"]
+            answer["value"] = text.strip().lower() in ("y", "yes")
+            state["confirm"] = None
+            done.set()
+            buff.reset()
+            return
+        if state["busy"] or not text.strip():
+            return
+        if text.strip() in ("exit", "quit"):
+            event.app.exit()
+            return
+        submit(text)
+        buff.reset()
+
+    @kb.add("escape", "enter")  # Alt+Enter
+    @kb.add("c-j")              # Ctrl+J
+    def _(event):
+        event.current_buffer.insert_text("\n")
+
+    @kb.add("escape")
+    def _(event):  # stop a running reply, or clear the input line
+        if state["busy"] and interrupt:
+            interrupt()
+            append("  (interrupting...)\n")
+        else:
+            input_area.buffer.reset()
+
+    @kb.add("s-tab")
+    def _(event):  # cycle the permission mode
+        index = modes.index(config.MODE) if config.MODE in modes else -1
+        config.MODE = modes[(index + 1) % len(modes)]
+        event.app.invalidate()
+
     @kb.add("pageup")
-    def _(event):  # scroll up; stop auto-following the bottom
+    def _(event):
         follow[0] = False
         output_window.vertical_scroll = max(0, output_window.vertical_scroll - 10)
 
@@ -146,36 +190,46 @@ def run(on_submit, header="", initial=""):
     def _(event):
         output_window.vertical_scroll = min(max_scroll(), output_window.vertical_scroll + 10)
         if output_window.vertical_scroll >= max_scroll():
-            follow[0] = True  # back at the bottom: resume following new output
+            follow[0] = True
 
     @kb.add("end")
-    def _(event):  # jump to the live bottom and resume following
+    def _(event):
         follow[0] = True
         output_window.vertical_scroll = max_scroll()
 
     style = Style.from_dict({
         "frame.border": f"fg:{BORDER_COLOR}",
-        "user": "bold ansigreen",       # your questions
-        "assistant": "ansicyan",        # the agent's replies
-        "tool": "ansibrightblack",      # tool-call / status lines, dimmed
+        "user": "bold ansigreen",
+        "assistant": "ansicyan",
+        "tool": "ansibrightblack",
+        "completion-menu.completion": "bg:#222222 ansicyan",
+        "completion-menu.completion.current": "bg:ansicyan #000000",
     })
     app = Application(layout=Layout(root, focused_element=input_area),
                       key_bindings=kb, full_screen=True, mouse_support=True, style=style)
 
-    # Route approval prompts (ask mode) through the input box.
-    def tui_confirm(question):
-        print(f"  {question} [y/N] ")  # goes to the pane via the redirected stdout
-        event = threading.Event()
+    def tui_confirm(question):  # route ask-mode approvals through the input box
+        print(f"  {question} [y/N] ")
+        done = threading.Event()
         answer = {"value": False}
-        state["confirm"] = (answer, event)
+        state["confirm"] = (answer, done)
         if state["loop"]:
             state["loop"].call_soon_threadsafe(app.invalidate)
-        event.wait()
+        done.wait()
         return answer["value"]
+
+    def tick():  # animate the spinner while the agent works
+        if not app.is_running:
+            return
+        if state["busy"]:
+            state["spin"] = (state["spin"] + 1) % len(SPINNER)
+            app.invalidate()
+        state["loop"].call_later(0.1, tick)
 
     def pre_run():
         state["loop"] = asyncio.get_event_loop()
-        if initial:  # seed the session with an initial prompt from the command line
+        state["loop"].call_later(0.1, tick)
+        if initial:
             state["loop"].call_soon(lambda: submit(initial))
 
     saved_confirm = guardrails.confirm

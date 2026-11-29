@@ -104,5 +104,36 @@ class CommandsTest(unittest.TestCase):
                          "Give me a standup update.\n\ntoday")
 
 
+class InterruptTest(unittest.TestCase):
+    def tearDown(self):
+        agent.INTERRUPT.clear()
+
+    def test_agent_loop_stops_when_interrupted(self):
+        import gateway
+        saved = gateway.chat
+        called = {"n": 0}
+
+        def fake(*a, **k):
+            called["n"] += 1
+            return {"role": "assistant", "content": "should not be reached"}
+
+        gateway.chat = fake
+        agent.INTERRUPT.set()
+        try:
+            result = agent.agent_loop([{"role": "system", "content": "s"},
+                                       {"role": "user", "content": "hi"}])
+            self.assertEqual(result, "")
+            self.assertEqual(called["n"], 0)  # the model was never called
+        finally:
+            gateway.chat = saved
+
+
+class SlashNamesTest(unittest.TestCase):
+    def test_includes_builtin_commands(self):
+        names = agent.slash_names()
+        for expected in ("/help", "/model", "/mode", "/mcp", "/image", "/todos", "/rewind"):
+            self.assertIn(expected, names)
+
+
 if __name__ == "__main__":
     unittest.main()

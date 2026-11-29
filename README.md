@@ -359,8 +359,10 @@ sandbox) is theirs; these are the additions I made on top:
   the last task, a todo list (`/todos`), and custom slash commands from `commands/*.md`.
 - **Pinned input box** — a framed prompt kept at the bottom via `prompt_toolkit`
   (`pip install prompt_toolkit`); falls back to a plain prompt without it.
-  `pk-agent --tui` runs a full-screen UI with the input docked at the bottom and
-  replies streaming in above it (experimental).
+- **Claude-Code-style TUI** — `pk-agent --tui` is a full-screen UI with the input
+  docked at the bottom and replies streaming above it: `/` command autocomplete,
+  Shift+Tab to cycle the permission mode, a working spinner, multiline input
+  (Alt+Enter for a newline), Esc to stop a run, and mouse/PageUp scrolling.
 - **Claude-Code-style CLI** — argparse-based flags (`-p`/`--print`, `--model`,
   `--provider`, `--mode`, `-c`/`-r`, `--bare`, `--tui`, `-v`, `-h`), piped-stdin
   support, and `pk-agent "query"` seeding an interactive session.

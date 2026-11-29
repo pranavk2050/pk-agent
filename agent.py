@@ -44,6 +44,7 @@ MAX_STEPS = 25  # a safety net so a confused model can't loop forever
 MAX_SUBAGENT_DEPTH = 2  # how deeply sub-agents may nest, so they can't recurse forever
 _SUBAGENT = threading.local()  # per-thread nesting depth: parallel sub-agents don't share it
 _CONCURRENCY = threading.Semaphore(config.MAX_CONCURRENCY)  # caps simultaneous sub-agent model calls
+INTERRUPT = threading.Event()  # set to stop the current run between steps (Esc in the TUI)
 SESSION_ID = None  # the file this conversation is saved to; set in main()
 
 
@@ -207,6 +208,9 @@ def agent_loop(messages):
     """Keep calling the model until it answers without asking for a tool."""
     global REPLY_STARTED
     for _ in range(MAX_STEPS):
+        if INTERRUPT.is_set():  # the user asked to stop (Esc in the TUI)
+            print(color("(interrupted)", YELLOW))
+            return ""
         context.trim_results(messages)  # a long task can outgrow the budget too
         REPLY_STARTED = False  # a new reply: show its marker on the first token
         reply = gateway.chat(messages, tools.schemas(), on_token=show)
@@ -248,6 +252,8 @@ def run_subagent(task):
     ]
     try:
         for _ in range(MAX_STEPS):
+            if INTERRUPT.is_set():
+                return "(interrupted)"
             context.trim_results(messages)
             reply = gateway.chat(messages, tools.schemas())  # quiet: no streaming inside a sub-agent
             messages.append(reply)
@@ -307,6 +313,7 @@ tools.RAW_SCHEMAS["delegate_parallel"] = {
 
 def ask(messages, task):
     """Run one task. If it fails halfway, undo it so the conversation stays valid."""
+    INTERRUPT.clear()  # a fresh task: forget any earlier stop request
     checkpoint(messages)  # snapshot the whole conversation so /rewind can undo this task
     messages[0] = {"role": "system", "content": system_prompt()}
     context.compact(messages)  # squeeze old turns if we're over the context budget
@@ -459,6 +466,14 @@ def slash_command(text, messages):
     print(status())
 
 
+def slash_names():
+    """Every slash command, for the TUI's autocomplete: built-ins, skills, commands."""
+    builtins = ["/status", "/provider", "/model", "/mode", "/context", "/compact",
+                "/reset", "/rewind", "/sessions", "/resume", "/rules", "/allow", "/deny",
+                "/mcp", "/telemetry", "/image", "/todos", "/jobs", "/skills", "/help"]
+    return builtins + [f"/{name}" for name in commands.find()] + [f"/{name}" for name in skills.find()]
+
+
 def build_parser():
     """The command line, in the shape of Claude Code's: a query plus flags."""
     parser = argparse.ArgumentParser(
@@ -543,8 +558,9 @@ def main():
         header = f"{banner()}\n{status()}\nsandbox: {config.WORKDIR}\n"
         if mcp_report:
             header += "mcp: " + "; ".join(mcp_report) + "\n"
-        header += "Type a task, or /help for commands. Ctrl-C to quit.\n"
-        tui.run(dispatch, header, initial=query)
+        header += "Type a task, / for commands. Shift+Tab cycles mode, Esc stops, Ctrl-C quits.\n"
+        tui.run(dispatch, header, initial=query, commands=slash_names,
+                modes=MODES, interrupt=INTERRUPT.set)
         shutdown()
         return
 
