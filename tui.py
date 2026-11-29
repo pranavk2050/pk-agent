@@ -3,8 +3,10 @@ stream in above it, like Claude Code.
 
 Opt-in with `pk-agent --tui`; needs a real terminal and prompt_toolkit. The agent
 runs in a worker thread so the UI stays responsive, and everything it prints is
-redirected into the scrolling output pane. Approval prompts (ask mode) are answered
-in the same input box. Monochrome for now — ANSI colours are stripped in the pane.
+redirected into the scrolling output pane and coloured by role (your questions,
+the agent's replies, tool lines). Approval prompts (ask mode) are answered in the
+same input box. Scroll with the mouse wheel or PageUp/PageDown; End jumps to the
+bottom.
 
 Part of pk-agent · by Pranav Kulkarni.
 """
@@ -54,12 +56,20 @@ def run(on_submit, header="", initial=""):
     output_window = Window(content=FormattedTextControl(get_fragments, focusable=False),
                            wrap_lines=True, always_hide_cursor=True)
 
+    def max_scroll():
+        """The real bottom scroll offset, from the last render (0 before first render)."""
+        info = output_window.render_info
+        if not info:
+            return 0
+        height = getattr(info, "content_height", None) or info.ui_content.line_count
+        return max(0, height - info.window_height)
+
     def append(text):
         pieces = (partial[0] + _ANSI.sub("", text)).split("\n")
         partial[0] = pieces.pop()
         lines.extend(pieces)
         if follow[0]:
-            output_window.vertical_scroll = 10 ** 9  # clamped to the bottom on render
+            output_window.vertical_scroll = max_scroll()  # a real value, so scroll-up works
 
     append(header)
 
@@ -128,18 +138,20 @@ def run(on_submit, header="", initial=""):
         event.app.exit()
 
     @kb.add("pageup")
-    def _(event):  # scroll the output pane up; stop auto-following the bottom
+    def _(event):  # scroll up; stop auto-following the bottom
         follow[0] = False
         output_window.vertical_scroll = max(0, output_window.vertical_scroll - 10)
 
     @kb.add("pagedown")
     def _(event):
-        output_window.vertical_scroll += 10
+        output_window.vertical_scroll = min(max_scroll(), output_window.vertical_scroll + 10)
+        if output_window.vertical_scroll >= max_scroll():
+            follow[0] = True  # back at the bottom: resume following new output
 
     @kb.add("end")
-    def _(event):  # jump back to the live bottom and resume following
+    def _(event):  # jump to the live bottom and resume following
         follow[0] = True
-        output_window.vertical_scroll = 10 ** 9
+        output_window.vertical_scroll = max_scroll()
 
     style = Style.from_dict({
         "frame.border": f"fg:{BORDER_COLOR}",
