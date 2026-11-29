@@ -35,7 +35,6 @@ def run(on_submit, header="", initial="", commands=None, modes=("ask", "auto", "
         interrupt=None):
     from prompt_toolkit import Application
     from prompt_toolkit.completion import Completer, Completion
-    from prompt_toolkit.filters import has_completions, has_focus
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import HSplit, Layout, Window
     from prompt_toolkit.layout.controls import FormattedTextControl
@@ -126,7 +125,7 @@ def run(on_submit, header="", initial="", commands=None, modes=("ask", "auto", "
         if state["busy"]:
             tail = f"{SPINNER[state['spin']]} working · Esc to stop"
         else:
-            tail = "type a message, / for commands"
+            tail = "Enter sends · Ctrl+J newline · / commands · PgUp/PgDn scroll"
         return (f" {config.MODE} mode (shift+tab) · {config.PROVIDER}:{gateway.model_name()}"
                 f" · {tail} · Ctrl-C quit")
 
@@ -143,9 +142,13 @@ def run(on_submit, header="", initial="", commands=None, modes=("ask", "auto", "
     def _(event):
         event.app.exit()
 
-    @kb.add("enter", filter=has_focus(input_area) & ~has_completions)
+    @kb.add("enter", eager=True)  # eager so it wins over multiline's newline-on-enter
     def _(event):
         buff = input_area.buffer
+        if buff.complete_state and buff.complete_state.current_completion:
+            buff.apply_completion(buff.complete_state.current_completion)  # accept the menu item
+            return
+        buff.complete_state = None  # dismiss any open menu, then submit
         text = buff.text
         if state["confirm"] is not None:  # answering a y/n approval
             answer, done = state["confirm"]
@@ -162,8 +165,7 @@ def run(on_submit, header="", initial="", commands=None, modes=("ask", "auto", "
         submit(text)
         buff.reset()
 
-    @kb.add("escape", "enter")  # Alt+Enter
-    @kb.add("c-j")              # Ctrl+J
+    @kb.add("c-j")  # Ctrl+J inserts a newline (multiline input)
     def _(event):
         event.current_buffer.insert_text("\n")
 
