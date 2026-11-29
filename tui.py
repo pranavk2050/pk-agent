@@ -30,13 +30,26 @@ def run(on_submit, header=""):
     from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import HSplit, Layout, Window
     from prompt_toolkit.layout.controls import FormattedTextControl
+    from prompt_toolkit.lexers import Lexer
     from prompt_toolkit.styles import Style
     from prompt_toolkit.widgets import Frame, TextArea
 
     state = {"busy": False, "confirm": None, "loop": None}
 
-    output = TextArea(text=_ANSI.sub("", header), read_only=True,
-                      scrollbar=True, wrap_lines=True, focusable=False)
+    class TurnLexer(Lexer):
+        """Colour each line by its prefix so questions and answers stand apart."""
+        def lex_document(self, document):
+            def get_line(i):
+                line = document.lines[i]
+                if line.startswith("› "):
+                    return [("class:user", line)]
+                if line.startswith(("  [", "  BLOCKED", "    |", "  ->", "  <-")):
+                    return [("class:tool", line)]
+                return [("class:assistant", line)]
+            return get_line
+
+    output = TextArea(text=_ANSI.sub("", header), read_only=True, scrollbar=True,
+                      wrap_lines=True, focusable=False, lexer=TurnLexer())
 
     def append(text):
         text = _ANSI.sub("", text)
@@ -103,9 +116,22 @@ def run(on_submit, header=""):
     def _(event):
         event.app.exit()
 
-    style = Style.from_dict({"frame.border": f"fg:{BORDER_COLOR}"})
+    @kb.add("pageup")
+    def _(event):  # scroll the output pane up (input keeps focus)
+        output.window.vertical_scroll = max(0, output.window.vertical_scroll - 10)
+
+    @kb.add("pagedown")
+    def _(event):
+        output.window.vertical_scroll += 10
+
+    style = Style.from_dict({
+        "frame.border": f"fg:{BORDER_COLOR}",
+        "user": "bold ansigreen",       # your questions
+        "assistant": "ansicyan",        # the agent's replies
+        "tool": "ansibrightblack",      # tool-call / status lines, dimmed
+    })
     app = Application(layout=Layout(root, focused_element=input_area),
-                      key_bindings=kb, full_screen=True, style=style)
+                      key_bindings=kb, full_screen=True, mouse_support=True, style=style)
 
     # Route approval prompts (ask mode) through the input box.
     def tui_confirm(question):
